@@ -11,9 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ci-*.yml`: shared input `fetch-depth` (default `1`), passed through `$/actions/hardened-checkout` to `actions/checkout`; `0` fetches all history for all branches and tags for commit-message and `origin/main..HEAD` scans. The composite already defaulted to `1`, so callers that omit the input keep the existing checkout behaviour. Self-CI `e2e-bun-fetch-depth` proves the pass-through by asserting that a `fetch-depth: 0` checkout exposes more than one commit (#147).
 
+### Changed
+
+- `release-rust.yml`: with `glibc-floor`, a SHA-256 mismatch in the zig wheel now stops the release instead of falling back to the zig tarball. A mismatch means the pinned upstream content changed under the same version and needs human review; download failures still fall back to the tarball (#148).
+
 ### Fixed
 
-- `release-rust.yml` and `self-ci.yml`: sha256-pinned tool downloads (zig, cargo-zigbuild, actionlint, zizmor and pinact) now use the private `$/actions/verified-download` composite, which retries HTTP 403, 408, 429 and 5xx responses and network errors with bounded backoff inside a hard time budget, prints the successful attempt, and treats a checksum mismatch as terminal. `fixtures/gates/assert-gates.sh` and `fixtures/release/assert-job-log.sh` now share `fixtures/lib/github-api-retry.sh`, which retries only HTTP 429, 5xx and network errors (other 4xx fail immediately) and names the endpoint and last status after the final attempt (#148).
+- `release-rust.yml` and `self-ci.yml`: sha256-pinned tool downloads (zig, cargo-zigbuild, actionlint, zizmor and pinact) now use the private `$/actions/verified-download` composite, which accepts only HTTPS URLs, retries HTTP 403, 408, 429 and 5xx responses and network errors with bounded backoff inside a per-source hard time budget, caps each attempt (120 seconds by default, never more than the source time left), prints the successful attempt, and treats a checksum mismatch as terminal. `fixtures/gates/assert-gates.sh` and `fixtures/release/assert-job-log.sh` now share `fixtures/lib/github-api-retry.sh`, which retries only HTTP 429, 5xx and network errors (other 4xx fail immediately) and names the endpoint and last status after the final attempt (#148).
 
 ## [2.15.0] - 2026-11-26
 
