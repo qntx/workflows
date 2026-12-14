@@ -38,6 +38,11 @@ on:
         required: false
         type: boolean
         default: false
+      fetch-depth:
+        description: 'Number of commits to fetch. 0 fetches all history for all branches and tags.'
+        required: false
+        type: number
+        default: 1
       package-manager:
         description: 'bun or npm. Not auto-detected. pnpm and yarn fail inside setup-wasm before apt.'
         required: false
@@ -103,6 +108,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
+          fetch-depth: ${{ inputs.fetch-depth }}
 
       - name: Reject rust-checks in C mode
         if: ${{ inputs.language == 'c' && inputs.rust-checks }}
