@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      fetch-depth:
+        description: 'Number of commits to fetch. 0 fetches all history for all branches and tags.'
+        required: false
+        type: number
+        default: 1
       timeout-minutes:
         description: 'Job timeout in minutes.'
         required: false
@@ -48,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
+          fetch-depth: ${{ inputs.fetch-depth }}
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

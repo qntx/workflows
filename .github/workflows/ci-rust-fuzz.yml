@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      fetch-depth:
+        description: 'Number of commits to fetch. 0 fetches all history for all branches and tags.'
+        required: false
+        type: number
+        default: 1
       timeout-minutes:
         description: 'Job timeout in minutes.'
         required: false
@@ -80,6 +85,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
+          fetch-depth: ${{ inputs.fetch-depth }}
 
       - id: plan
         env:
@@ -185,6 +191,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
+          fetch-depth: ${{ inputs.fetch-depth }}
 
       - uses: $/actions/apt-install
         with:

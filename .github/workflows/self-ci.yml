@@ -231,6 +231,17 @@ jobs:
       scripts: gen
       require-clean-tree: true
 
+  # The default checkout depth is one commit; fetch-depth 0 must make the
+  # repository history visible to steps that need it.
+  e2e-bun-fetch-depth:
+    uses: $/.github/workflows/ci-bun.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixtures/bun
+      fetch-depth: 0
+      scripts: assert:fetch-depth
+
   # The e2e-*-gates jobs below are expected to fail on purpose (their
   # fixtures trip two gates each), so they only run on pull_request events
   # that touch the gate-relevant paths — a red called job would otherwise
@@ -1160,6 +1171,7 @@ jobs:
         e2e-bun,
         e2e-bun-rust,
         e2e-bun-clean-tree,
+        e2e-bun-fetch-depth,
         gates-changed,
         e2e-rust-gates,
         e2e-rust-gates-verify,
@@ -1212,6 +1224,7 @@ jobs:
           || needs.e2e-bun.result != 'success'
           || needs.e2e-bun-rust.result != 'success'
           || needs.e2e-bun-clean-tree.result != 'success'
+          || needs.e2e-bun-fetch-depth.result != 'success'
           || needs.e2e-fuzz.result != 'success'
           || needs.e2e-wasm.result != 'success'
           || needs.e2e-wasm-scripts-dir.result != 'success'
