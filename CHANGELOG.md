@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ci-*.yml`: shared input `fetch-depth` (default `1`), passed through `$/actions/hardened-checkout` to `actions/checkout`; `0` fetches all history for all branches and tags for commit-message and `origin/main..HEAD` scans. The composite already defaulted to `1`, so callers that omit the input keep the existing checkout behaviour. Self-CI `e2e-bun-fetch-depth` proves the pass-through by asserting that a `fetch-depth: 0` checkout exposes more than one commit.
+- `ci-*.yml`: shared input `fetch-depth` (default `1`), passed through `$/actions/hardened-checkout` to `actions/checkout`; `0` fetches all history for all branches and tags for commit-message and `origin/main..HEAD` scans. The composite already defaulted to `1`, so callers that omit the input keep the existing checkout behaviour. Self-CI `e2e-bun-fetch-depth` proves the pass-through by asserting that a `fetch-depth: 0` checkout exposes more than one commit (#147).
 
 ## [2.15.0] - 2026-11-26
 
