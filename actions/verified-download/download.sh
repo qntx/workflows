@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # verified-download: download a pinned artifact with bounded retries and
 # verify its SHA-256. Environment: URL, SHA256, OUTPUT, optional
-# FALLBACK_URL/FALLBACK_SHA256, optional MAX_TIME (default 240 seconds).
+# FALLBACK_URL/FALLBACK_SHA256, optional MAX_TIME (default 240 seconds per
+# source), optional ATTEMPT_TIMEOUT (default 120 seconds per attempt).
 set -euo pipefail
 
 usage_error() {
@@ -15,20 +16,24 @@ usage_error() {
 FALLBACK_URL="${FALLBACK_URL:-}"
 FALLBACK_SHA256="${FALLBACK_SHA256:-}"
 MAX_TIME="${MAX_TIME:-240}"
+ATTEMPT_TIMEOUT="${ATTEMPT_TIMEOUT:-120}"
 
 [[ -n "$URL" ]] || usage_error 'URL must not be empty'
+[[ "$URL" == https://* ]] || usage_error 'URL must start with https://'
 [[ "$SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || usage_error 'SHA256 must be 64 hexadecimal characters'
 [[ -n "$OUTPUT" ]] || usage_error 'OUTPUT must not be empty'
 [[ "$MAX_TIME" =~ ^[0-9]+$ ]] || usage_error "MAX_TIME must be a positive integer, got '$MAX_TIME'"
 ((MAX_TIME > 0)) || usage_error "MAX_TIME must be positive, got '$MAX_TIME'"
+[[ "$ATTEMPT_TIMEOUT" =~ ^[0-9]+$ ]] || usage_error "ATTEMPT_TIMEOUT must be a positive integer, got '$ATTEMPT_TIMEOUT'"
+((ATTEMPT_TIMEOUT > 0)) || usage_error "ATTEMPT_TIMEOUT must be positive, got '$ATTEMPT_TIMEOUT'"
 if [[ -n "$FALLBACK_URL" ]]; then
+  [[ "$FALLBACK_URL" == https://* ]] || usage_error 'FALLBACK_URL must start with https://'
   [[ "$FALLBACK_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || usage_error 'FALLBACK_SHA256 must be 64 hexadecimal characters when FALLBACK_URL is set'
 elif [[ -n "$FALLBACK_SHA256" ]]; then
   usage_error 'FALLBACK_SHA256 requires FALLBACK_URL'
 fi
 
 max_attempts=5
-deadline=$((SECONDS + MAX_TIME))
 mkdir -p "$(dirname -- "$OUTPUT")"
 
 retryable_download_failure() {
@@ -40,7 +45,7 @@ retryable_download_failure() {
   esac
   if ((rc != 0)); then
     case "$status" in
-      400 | 401 | 402 | 404 | 405 | 406 | 407 | 409 | 410 | 411 | 412 | 413 | 414 | 415 | 416 | 417 | 418 | 421 | 422 | 423 | 424 | 425 | 426 | 428 | 431 | 451)
+      4??)
         return 1
         ;;
       *)
@@ -63,19 +68,25 @@ print_curl_error() {
 # never falls through to another source.
 download_one() {
   local url="$1" sha256="$2" label="$3"
-  local attempt=1 delay=2 status rc remaining sleep_for err_file err
+  local attempt=1 delay=2 status rc remaining sleep_for err_file err attempt_limit
+  local deadline=$((SECONDS + MAX_TIME))
 
   while ((attempt <= max_attempts)); do
     remaining=$((deadline - SECONDS))
     if ((remaining <= 0)); then
-      echo "::error::verified-download: $label $url exhausted the ${MAX_TIME}s total time limit before attempt $attempt" >&2
+      echo "::error::verified-download: $label $url exhausted the ${MAX_TIME}s total source time limit before attempt $attempt" >&2
       return 1
     fi
+    attempt_limit="$ATTEMPT_TIMEOUT"
+    ((attempt_limit > remaining)) && attempt_limit="$remaining"
 
     rm -f -- "$OUTPUT"
     err_file="$(mktemp)"
     set +e
-    status="$(curl -sS -L --max-time "$remaining" -o "$OUTPUT" -w '%{http_code}' "$url" 2>"$err_file")"
+    status="$(curl -sS -L \
+      --proto '=https' --proto-redir '=https' \
+      --connect-timeout 15 --max-time "$attempt_limit" \
+      -o "$OUTPUT" -w '%{http_code}' "$url" 2>"$err_file")"
     rc=$?
     set -e
     err="$(cat "$err_file")"

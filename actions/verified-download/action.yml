@@ -19,9 +19,13 @@ inputs:
     required: false
     default: ''
   max-time:
-    description: 'Total seconds allowed for every retry and fallback attempt.'
+    description: 'Total seconds allowed for one source, including retries. The fallback source gets its own budget.'
     required: false
     default: '240'
+  attempt-timeout:
+    description: 'Maximum seconds for one download attempt. The effective limit is capped by the time left in the source budget.'
+    required: false
+    default: '120'
 outputs:
   source:
     description: 'Which artifact URL was verified: primary or fallback.'
@@ -38,4 +42,5 @@ runs:
         FALLBACK_URL: ${{ inputs.fallback-url }}
         FALLBACK_SHA256: ${{ inputs.fallback-sha256 }}
         MAX_TIME: ${{ inputs.max-time }}
+        ATTEMPT_TIMEOUT: ${{ inputs.attempt-timeout }}
       run: bash "$GITHUB_ACTION_PATH/download.sh"
