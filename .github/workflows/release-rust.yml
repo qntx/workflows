@@ -305,9 +305,35 @@ jobs:
         with:
           block: ${{ inputs.cargo-env }}
 
+      # zig comes from the official ziglang PyPI wheel
+      # (codeberg.org/ziglang/zig-pypi) on PyPI's CDN, falling back to the
+      # ziglang.org tarball via its Fastly mirror: ziglang.org throttles
+      # CI downloads. Each source is pinned by its own sha256.
+      - name: Download zig
+        id: zig-download
+        if: matrix.zig
+        uses: $/actions/verified-download
+        with:
+          url: 'https://files.pythonhosted.org/packages/py3/z/ziglang/ziglang-${{ env.ZIG_VERSION }}-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl'
+          sha256: ${{ env.ZIG_WHEEL_SHA256 }}
+          output: ${{ runner.temp }}/zig.download
+          fallback-url: 'https://ziglang.freetls.fastly.net/zig-x86_64-linux-${{ env.ZIG_VERSION }}.tar.xz'
+          fallback-sha256: ${{ env.ZIG_SHA256 }}
+          max-time: '360'
+
+      - name: Download cargo-zigbuild
+        if: matrix.zig
+        uses: $/actions/verified-download
+        with:
+          url: 'https://github.com/rust-cross/cargo-zigbuild/releases/download/v${{ env.ZIGBUILD_VERSION }}/cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz'
+          sha256: ${{ env.ZIGBUILD_SHA256 }}
+          output: ${{ runner.temp }}/cargo-zigbuild.tar.xz
+
       - name: Install zig and cargo-zigbuild
         if: matrix.zig
         timeout-minutes: 10
+        env:
+          ZIG_SOURCE: ${{ steps.zig-download.outputs.source }}
         run: |
           set -euo pipefail
           if [[ "$(uname -sm)" != 'Linux x86_64' ]]; then
@@ -319,34 +345,21 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           cd "$tmp"
-          # zig comes from the official ziglang PyPI wheel
-          # (codeberg.org/ziglang/zig-pypi) on PyPI's CDN, falling back to the
-          # ziglang.org tarball via its Fastly mirror: ziglang.org throttles
-          # CI downloads. Each source is pinned by its own sha256.
-          zig_ok=false
-          if curl -fsSL --retry 2 --max-time 180 -o zig.whl \
-            "https://files.pythonhosted.org/packages/py3/z/ziglang/ziglang-${ZIG_VERSION}-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl" \
-            && echo "${ZIG_WHEEL_SHA256}  zig.whl" | sha256sum -c; then
-            unzip -q zig.whl 'ziglang/*'
-            cp -a ziglang/. "$tools/zig/"
-            zig_ok=true
-          else
-            echo '::warning::zig wheel download failed or did not verify; trying the tarball'
-            if curl -fsSL --retry 2 --max-time 240 -o zig.tar.xz \
-              "https://ziglang.freetls.fastly.net/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
-              && echo "${ZIG_SHA256}  zig.tar.xz" | sha256sum -c; then
-              tar -xJf zig.tar.xz --strip-components=1 -C "$tools/zig"
-              zig_ok=true
-            fi
-          fi
-          if [[ "$zig_ok" != true ]]; then
-            echo "::error::could not download a verified zig ${ZIG_VERSION}"
-            exit 1
-          fi
-          curl -fsSL --retry 3 --max-time 240 -o cargo-zigbuild.tar.xz \
-            "https://github.com/rust-cross/cargo-zigbuild/releases/download/v${ZIGBUILD_VERSION}/cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz"
-          echo "${ZIGBUILD_SHA256}  cargo-zigbuild.tar.xz" | sha256sum -c
-          tar -xJf cargo-zigbuild.tar.xz
+          zig_download="$RUNNER_TEMP/zig.download"
+          case "$ZIG_SOURCE" in
+            primary)
+              unzip -q "$zig_download" 'ziglang/*'
+              cp -a ziglang/. "$tools/zig/"
+              ;;
+            fallback)
+              tar -xJf "$zig_download" --strip-components=1 -C "$tools/zig"
+              ;;
+            *)
+              echo "::error::verified-download returned an unknown zig source '${ZIG_SOURCE}'"
+              exit 1
+              ;;
+          esac
+          tar -xJf "$RUNNER_TEMP/cargo-zigbuild.tar.xz"
           install -m 0755 cargo-zigbuild-x86_64-unknown-linux-musl/cargo-zigbuild "$tools/bin/"
           echo "$tools/zig" >>"$GITHUB_PATH"
           echo "$tools/bin" >>"$GITHUB_PATH"
