@@ -28,18 +28,20 @@ jobs:
       contents: read
     steps:
       - uses: $/actions/hardened-checkout
+      - name: Download actionlint
+        uses: $/actions/verified-download
+        with:
+          url: 'https://github.com/rhysd/actionlint/releases/download/v${{ env.ACTIONLINT_VERSION }}/actionlint_${{ env.ACTIONLINT_VERSION }}_linux_amd64.tar.gz'
+          sha256: ${{ env.ACTIONLINT_SHA256 }}
+          output: ${{ runner.temp }}/actionlint.tar.gz
       - name: Install actionlint
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.local/bin"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          cd "$tmp"
-          curl -fsSL -o actionlint.tar.gz \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c
-          tar -xzf actionlint.tar.gz actionlint
-          install -m 0755 actionlint "$HOME/.local/bin/actionlint"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$tmp" actionlint
+          install -m 0755 "$tmp/actionlint" "$HOME/.local/bin/actionlint"
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: Run actionlint
         run: actionlint -color .github/workflows/*.yml
@@ -52,18 +54,20 @@ jobs:
       security-events: write
     steps:
       - uses: $/actions/hardened-checkout
+      - name: Download zizmor
+        uses: $/actions/verified-download
+        with:
+          url: 'https://github.com/zizmorcore/zizmor/releases/download/v${{ env.ZIZMOR_VERSION }}/zizmor-x86_64-unknown-linux-gnu.tar.gz'
+          sha256: ${{ env.ZIZMOR_SHA256 }}
+          output: ${{ runner.temp }}/zizmor.tar.gz
       - name: Install zizmor
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.local/bin"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          cd "$tmp"
-          curl -fsSL -o zizmor.tar.gz \
-            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
-          echo "${ZIZMOR_SHA256}  zizmor.tar.gz" | sha256sum -c
-          tar -xzf zizmor.tar.gz
-          install -m 0755 zizmor "$HOME/.local/bin/zizmor"
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$tmp"
+          install -m 0755 "$tmp/zizmor" "$HOME/.local/bin/zizmor"
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: Run zizmor
         run: |
@@ -87,18 +91,20 @@ jobs:
       contents: read
     steps:
       - uses: $/actions/hardened-checkout
+      - name: Download pinact
+        uses: $/actions/verified-download
+        with:
+          url: 'https://github.com/suzuki-shunsuke/pinact/releases/download/v${{ env.PINACT_VERSION }}/pinact_linux_amd64.tar.gz'
+          sha256: ${{ env.PINACT_SHA256 }}
+          output: ${{ runner.temp }}/pinact.tar.gz
       - name: Install pinact
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.local/bin"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          cd "$tmp"
-          curl -fsSL -o pinact.tar.gz \
-            "https://github.com/suzuki-shunsuke/pinact/releases/download/v${PINACT_VERSION}/pinact_linux_amd64.tar.gz"
-          echo "${PINACT_SHA256}  pinact.tar.gz" | sha256sum -c
-          tar -xzf pinact.tar.gz
-          install -m 0755 pinact "$HOME/.local/bin/pinact"
+          tar -xzf "$RUNNER_TEMP/pinact.tar.gz" -C "$tmp"
+          install -m 0755 "$tmp/pinact" "$HOME/.local/bin/pinact"
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: Run pinact
         env:
@@ -137,6 +143,8 @@ jobs:
           bash actions/setup-wasm/test.sh
           bash actions/ops-dependabot-enable/test.sh
           bash actions/glibc-floor/test.sh
+          bash actions/verified-download/test.sh
+          bash fixtures/lib/test-github-api-retry.sh
 
   tests:
     runs-on: ubuntu-latest

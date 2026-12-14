@@ -55,7 +55,12 @@ done
 : "${RUN_ATTEMPT:?assert-gates.sh requires RUN_ATTEMPT}"
 export GH_TOKEN
 
-pages="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" --paginate)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/github-api-retry.sh
+source "$script_dir/../lib/github-api-retry.sh"
+
+jobs_endpoint="repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs"
+pages="$(github_api_retry "$jobs_endpoint" gh api "$jobs_endpoint" --paginate)"
 match="$(jq -sc --arg name "$job_name" 'map(.jobs[]) | map(select(.name == $name))' <<<"$pages")"
 count="$(jq 'length' <<<"$match")"
 [[ "$count" == 1 ]] || die "expected exactly one job named '$job_name' in run $RUN_ID attempt $RUN_ATTEMPT, found $count"
@@ -78,7 +83,8 @@ if ((${#expected[@]})); then
 fi
 
 if ((${#annotations[@]})); then
-  messages="$(gh api "repos/$REPO/check-runs/$job_id/annotations" --paginate | jq -sc '[.[][] | .message // ""]')"
+  annotations_endpoint="repos/$REPO/check-runs/$job_id/annotations"
+  messages="$(github_api_retry "$annotations_endpoint" gh api "$annotations_endpoint" --paginate | jq -sc '[.[][] | .message // ""]')"
   for sub in "${annotations[@]}"; do
     if jq -e --arg s "$sub" '[.[] | contains($s)] | any' <<<"$messages" >/dev/null; then
       echo "  annotation containing '$sub': found"

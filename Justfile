@@ -40,6 +40,8 @@ test-composites:
     bash actions/setup-wasm/test.sh
     bash actions/ops-dependabot-enable/test.sh
     bash actions/glibc-floor/test.sh
+    bash actions/verified-download/test.sh
+    bash fixtures/lib/test-github-api-retry.sh
 
 # Lint all reusable and self workflows (requires actionlint on PATH).
 actionlint:

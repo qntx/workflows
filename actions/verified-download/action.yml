@@ -1,0 +1,46 @@
+name: verified-download
+description: Download a pinned artifact with bounded retries and verify its SHA-256.
+inputs:
+  url:
+    description: 'Primary artifact URL.'
+    required: true
+  sha256:
+    description: 'SHA-256 of the primary artifact, as 64 hexadecimal characters.'
+    required: true
+  output:
+    description: 'Path the verified artifact is written to.'
+    required: true
+  fallback-url:
+    description: 'Optional fallback artifact URL, used only when the primary download fails before checksum verification.'
+    required: false
+    default: ''
+  fallback-sha256:
+    description: 'SHA-256 of the fallback artifact, as 64 hexadecimal characters. Required with fallback-url.'
+    required: false
+    default: ''
+  max-time:
+    description: 'Total seconds allowed for one source, including retries. The fallback source gets its own budget.'
+    required: false
+    default: '240'
+  attempt-timeout:
+    description: 'Maximum seconds for one download attempt. The effective limit is capped by the time left in the source budget.'
+    required: false
+    default: '120'
+outputs:
+  source:
+    description: 'Which artifact URL was verified: primary or fallback.'
+    value: ${{ steps.download.outputs.source }}
+runs:
+  using: composite
+  steps:
+    - id: download
+      shell: bash
+      env:
+        URL: ${{ inputs.url }}
+        SHA256: ${{ inputs.sha256 }}
+        OUTPUT: ${{ inputs.output }}
+        FALLBACK_URL: ${{ inputs.fallback-url }}
+        FALLBACK_SHA256: ${{ inputs.fallback-sha256 }}
+        MAX_TIME: ${{ inputs.max-time }}
+        ATTEMPT_TIMEOUT: ${{ inputs.attempt-timeout }}
+      run: bash "$GITHUB_ACTION_PATH/download.sh"

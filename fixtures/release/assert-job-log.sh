@@ -27,33 +27,42 @@ shift
 : "${RUN_ATTEMPT:?assert-job-log.sh requires RUN_ATTEMPT}"
 export GH_TOKEN
 
-pages="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" --paginate)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/github-api-retry.sh
+source "$script_dir/../lib/github-api-retry.sh"
+
+jobs_endpoint="repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs"
+pages="$(github_api_retry "$jobs_endpoint" gh api "$jobs_endpoint" --paginate)"
 match="$(jq -sc --arg name "$job_name" 'map(.jobs[]) | map(select(.name == $name))' <<<"$pages")"
 count="$(jq 'length' <<<"$match")"
 [[ "$count" == 1 ]] || die "expected exactly one job named '$job_name' in run $RUN_ID attempt $RUN_ATTEMPT, found $count"
 job_id="$(jq -r '.[0].id' <<<"$match")"
 echo "job '$job_name' (id $job_id)"
 
-# Job logs can lag right after the job completes: retry while the fetch
-# fails or the body is still empty. curl, not `gh api`: gh refuses to print
-# a response that contains terminal escape sequences (job logs are full of
-# ANSI colours). curl follows the redirect to blob storage without
+# Job logs can lag right after the job completes: retry while the body is
+# still empty. github_api_retry handles transient HTTP and network failures
+# for the fetch and fails other 4xx at once. curl, not `gh api`: gh refuses
+# to print a response that contains terminal escape sequences (job logs are
+# full of ANSI colours). curl follows the redirect to blob storage without
 # forwarding the Authorization header to the other host.
 logs=''
 err=''
+logs_endpoint="repos/$REPO/actions/jobs/$job_id/logs"
 for _ in 1 2 3 4 5 6; do
-  if logs="$(curl -fsSL --max-time 60 \
+  if logs="$(github_api_retry "$logs_endpoint" curl -fsSL --max-time 60 \
     -H "Authorization: Bearer $GH_TOKEN" \
     -H 'Accept: application/vnd.github+json' \
-    "${GITHUB_API_URL:-https://api.github.com}/repos/$REPO/actions/jobs/$job_id/logs" 2>&1)" \
-    && [[ -n "$logs" ]]; then
-    break
+    "${GITHUB_API_URL:-https://api.github.com}/$logs_endpoint")"; then
+    if [[ -n "$logs" ]]; then
+      break
+    fi
+    err='the API returned an empty body'
+  else
+    exit 1
   fi
-  err="$logs"
-  logs=''
   sleep 10
 done
-[[ -n "$logs" ]] || die "job '$job_name' log is still empty after 6 fetches: ${err}"
+[[ -n "$logs" ]] || die "job '$job_name' log is still empty after 6 fetches from $logs_endpoint: ${err}"
 
 status=0
 for sub in "$@"; do
