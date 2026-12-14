@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `release-rust.yml` and `self-ci.yml`: sha256-pinned tool downloads (zig, cargo-zigbuild, actionlint, zizmor and pinact) now use the private `$/actions/verified-download` composite, which retries HTTP 403, 408, 429 and 5xx responses and network errors with bounded backoff inside a hard time budget, prints the successful attempt, and treats a checksum mismatch as terminal. `fixtures/gates/assert-gates.sh` and `fixtures/release/assert-job-log.sh` now share `fixtures/lib/github-api-retry.sh`, which retries only HTTP 429, 5xx and network errors (other 4xx fail immediately) and names the endpoint and last status after the final attempt.
+- `release-rust.yml` and `self-ci.yml`: sha256-pinned tool downloads (zig, cargo-zigbuild, actionlint, zizmor and pinact) now use the private `$/actions/verified-download` composite, which retries HTTP 403, 408, 429 and 5xx responses and network errors with bounded backoff inside a hard time budget, prints the successful attempt, and treats a checksum mismatch as terminal. `fixtures/gates/assert-gates.sh` and `fixtures/release/assert-job-log.sh` now share `fixtures/lib/github-api-retry.sh`, which retries only HTTP 429, 5xx and network errors (other 4xx fail immediately) and names the endpoint and last status after the final attempt (#148).
 
 ## [2.15.0] - 2026-11-26
 
