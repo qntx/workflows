@@ -70,14 +70,17 @@ jobs:
         env:
           REQ: ${{ inputs.requirements-file }}
           PKGS: ${{ inputs.mkdocs-dependencies }}
+          PY_VERSION: ${{ steps.python-toolchain.outputs.version }}
         run: |
           set -euo pipefail
+          uv venv --python "$PY_VERSION"
+          echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
           if [ -f "$REQ" ]; then
-            uv pip install --system -r "$REQ"
+            uv pip install -r "$REQ"
           else
             # word-split is intentional; -- stops option injection
             # shellcheck disable=SC2086
-            uv pip install --system -- $PKGS
+            uv pip install -- $PKGS
           fi
 
       - name: Deploy documentation
