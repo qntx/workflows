@@ -14,10 +14,10 @@ on:
         type: number
         default: 15
       python-version:
-        description: 'Python version to use.'
+        description: 'Explicit Python version override. Empty resolves .python-version, then the pinned default.'
         required: false
         type: string
-        default: '3.13'
+        default: ''
       requirements-file:
         description: 'Path to a requirements.txt file. Used when present; otherwise mkdocs-dependencies is installed directly.'
         required: false
@@ -53,24 +53,35 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
 
+      - name: Resolve Python
+        id: python-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: python
+          explicit-version: ${{ inputs.python-version }}
+
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          version: 0.13.13
           enable-cache: true
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ steps.python-toolchain.outputs.version }}
 
       - name: Install MkDocs dependencies
         env:
           REQ: ${{ inputs.requirements-file }}
           PKGS: ${{ inputs.mkdocs-dependencies }}
+          PY_VERSION: ${{ steps.python-toolchain.outputs.version }}
         run: |
           set -euo pipefail
+          uv venv --python "$PY_VERSION"
+          echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
           if [ -f "$REQ" ]; then
-            uv pip install --system -r "$REQ"
+            uv pip install -r "$REQ"
           else
             # word-split is intentional; -- stops option injection
             # shellcheck disable=SC2086
-            uv pip install --system -- $PKGS
+            uv pip install -- $PKGS
           fi
 
       - name: Deploy documentation

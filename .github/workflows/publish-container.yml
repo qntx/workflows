@@ -58,6 +58,11 @@ on:
         required: false
         type: boolean
         default: true
+      environment:
+        description: 'GitHub environment name for privileged push jobs. Empty string skips environment protection.'
+        required: false
+        type: string
+        default: ''
     secrets:
       REGISTRY_USERNAME:
         description: 'Optional registry username (defaults to github.actor).'
@@ -161,6 +166,7 @@ jobs:
     if: ${{ inputs.push && inputs.attest }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       packages: write
@@ -253,6 +259,7 @@ jobs:
     if: ${{ inputs.push && !inputs.attest }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       packages: write

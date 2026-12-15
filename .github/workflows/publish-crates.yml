@@ -38,6 +38,11 @@ on:
         required: false
         type: string
         default: ''
+      environment:
+        description: 'GitHub environment name. Empty string skips environment protection.'
+        required: false
+        type: string
+        default: ''
     secrets:
       CARGO_REGISTRY_TOKEN:
         description: 'Cargo registry token for publishing. Not used when dry-run is true.'
@@ -54,6 +59,7 @@ jobs:
   publish:
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
     env:

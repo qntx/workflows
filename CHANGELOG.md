@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `publish-npm.yml`, `publish-crates.yml`, `publish-container.yml`, `release-rust.yml`, and `release.yml`: caller-selected `environment` input (default `''`) for the credential-bearing publish/release job. In `publish-npm.yml` it applies only to the privileged `publish` job, not the unprivileged `pack`; in `publish-container.yml` it applies to the privileged `publish`/`push` jobs, not the build-only job. Self-CI exercises the input without requiring a real protected environment.
+- Self-CI end-to-end resolver coverage for an explicit input, every caller version-file source, and the exact default, plus assertions that `ci-rust.yml` runs clippy/build/test with `--locked`.
+
+### Changed
+
+- Bun, Node.js, Python, and cargo-fuzz toolchain inputs now resolve through the private `actions/resolve-toolchain` composite when empty: explicit input first, then caller version files, then an exact pinned default. Bun files are `.bun-version`, top-level `packageManager` beginning `bun@`, then `devEngines.packageManager` naming Bun; Node.js reads `.node-version`; Python reads `.python-version`; fuzz reads `.github/nightly-toolchain`. The moving defaults are replaced by Bun `1.4.5` (released 2026-11-19), Node.js `26.15.0` (released 2026-12-07), Python `3.15.2` (released 2026-10-25), and `nightly-2026-11-14` for fuzz. The resolver prints the winning version, source, and path in the job log and step summary. `publish-npm.yml` resolves Node.js in the unprivileged `pack` job and passes the same resolved version into the no-checkout privileged `publish` job.
+- `ci-rust.yml` clippy, build, and test now pass `--locked`, matching the existing package dry-run.
+- `README.md` and `SECURITY.md` now match [docs/PINNING.md](docs/PINNING.md): consumers pin the full commit hash of a published release with a same-line version comment and update it with Dependabot; the moving `@v2` alias is not a consumer pin.
+- `deploy-cloudflare.yml`: an empty `bun-version` no longer skips Bun; Bun is always installed at the resolved version.
+- Toolchain inputs and version files must match `^[A-Za-z0-9][A-Za-z0-9._+-]*$`; ranges and aliases such as `lts/*` or `^1.4.0` now fail instead of being passed to the setup action. An array-form `devEngines.packageManager` is ignored.
+- Python setup pins uv `0.13.13` (released 2026-12-04); Python `3.15.2` is the newest stable CPython listed by that uv release.
+
+### Removed
+
+- `ci-node.yml`: deleted the obsolete unused Node.js matrix workflow instead of retaining floating Node.js major-version defaults; no qntx repository calls it.
+
 ## [2.16.0] - 2026-12-14
 
 ### Added

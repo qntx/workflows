@@ -2,6 +2,7 @@
   "name": "cloudflare-worker-fixture",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.2",
   "scripts": {
     "build": "bun -e \"await Bun.file('src/index.ts').text()\""
   }

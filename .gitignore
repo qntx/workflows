@@ -29,3 +29,6 @@ vite.config.ts.timestamp-*
 /fixtures/**/target/
 /fixtures/**/node_modules/
 /fixtures/**/dist/
+/fixtures/**/__pycache__/
+/fixtures/**/.pytest_cache/
+/fixtures/**/.ruff_cache/

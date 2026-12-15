@@ -5,7 +5,7 @@ Pin every callee to the full commit hash of a published release and keep the rel
 ```yaml
 jobs:
   ci:
-    uses: qntx/workflows/.github/workflows/ci-bun.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
+    uses: qntx/workflows/.github/workflows/ci-bun.yml@b80a6b985e77af629acf98f880d601bf79ed10fe # v2.16.0
     permissions:
       contents: read
 ```

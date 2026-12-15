@@ -40,15 +40,15 @@ on:
         type: string
         default: 'npm'
       node-version:
-        description: 'Node.js for npm CLI (trusted publishing needs npm >= 11.5.1; Node 24 ships it).'
+        description: 'Explicit Node.js override for npm CLI (trusted publishing needs npm >= 11.5.1). Empty resolves .node-version, then the pinned default.'
         required: false
         type: string
-        default: '24'
+        default: ''
       bun-version:
-        description: 'Used only when package-manager is bun.'
+        description: 'Explicit Bun override used only when package-manager is bun. Empty resolves .bun-version, packageManager, devEngines.packageManager, then the pinned default.'
         required: false
         type: string
-        default: '1.4'
+        default: ''
       access:
         description: 'Package access level (public or restricted).'
         required: false
@@ -84,6 +84,11 @@ on:
         required: false
         type: string
         default: ''
+      environment:
+        description: 'GitHub environment name for the privileged publish job. Empty string skips environment protection.'
+        required: false
+        type: string
+        default: ''
     outputs:
       package:
         description: 'package.json name'
@@ -109,6 +114,7 @@ jobs:
       package: ${{ steps.run.outputs.package }}
       version: ${{ steps.run.outputs.version }}
       artifact: ${{ steps.run.outputs.artifact }}
+      node-version: ${{ steps.run.outputs.node-version }}
     steps:
       - uses: $/actions/hardened-checkout
         with:
@@ -149,6 +155,7 @@ jobs:
     needs: pack
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       id-token: write
@@ -161,6 +168,6 @@ jobs:
           artifact: ${{ needs.pack.outputs.artifact }}
           package: ${{ needs.pack.outputs.package }}
           version: ${{ needs.pack.outputs.version }}
-          node-version: ${{ inputs.node-version }}
+          node-version: ${{ needs.pack.outputs.node-version }}
           access: ${{ inputs.access }}
           dry-run: ${{ inputs.dry-run }}

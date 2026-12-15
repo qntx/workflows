@@ -29,10 +29,10 @@ on:
         type: number
         default: 20
       bun-version:
-        description: 'Bun version. Not latest.'
+        description: 'Explicit Bun version override. Empty resolves .bun-version, packageManager, devEngines.packageManager, then the pinned default.'
         required: false
         type: string
-        default: '1.4'
+        default: ''
       docs-path:
         description: 'Docs tree relative to working-directory. Default docs.'
         required: false
@@ -55,9 +55,17 @@ jobs:
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
           fetch-depth: ${{ inputs.fetch-depth }}
 
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
+          explicit-version: ${{ inputs.bun-version }}
+          working-directory: ${{ inputs.working-directory }}
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: ${{ inputs.bun-version }}
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
 
       - name: Record toolchain
         env:

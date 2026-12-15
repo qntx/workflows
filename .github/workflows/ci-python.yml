@@ -29,10 +29,10 @@ on:
         type: number
         default: 20
       python-version:
-        description: 'Python version to use.'
+        description: 'Explicit Python version override. Empty resolves .python-version, then the pinned default.'
         required: false
         type: string
-        default: '3.13'
+        default: ''
       lint-command:
         description: 'Command used to lint the project.'
         required: false
@@ -63,14 +63,25 @@ jobs:
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
           fetch-depth: ${{ inputs.fetch-depth }}
 
+      - name: Resolve Python
+        id: python-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: python
+          explicit-version: ${{ inputs.python-version }}
+          working-directory: ${{ inputs.working-directory }}
+
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          version: 0.13.13
           enable-cache: true
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ steps.python-toolchain.outputs.version }}
           working-directory: ${{ inputs.working-directory }}
 
       - name: Install dependencies
+        env:
+          PY_VERSION: ${{ steps.python-toolchain.outputs.version }}
         run: |
           set -euo pipefail
           if [ -f pyproject.toml ]; then
@@ -80,13 +91,14 @@ jobs:
             else
               uv sync --all-extras
             fi
-            echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
           elif [ -f requirements.txt ]; then
-            uv pip install --system -r requirements.txt ruff pytest
+            uv venv --python "$PY_VERSION"
+            uv pip install -r requirements.txt ruff pytest
           else
             echo '::error::Neither pyproject.toml nor requirements.txt found.'
             exit 1
           fi
+          echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
 
       - name: Record toolchain
         run: |

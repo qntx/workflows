@@ -76,6 +76,11 @@ on:
         required: false
         type: string
         default: ''
+      environment:
+        description: 'GitHub environment name for the release job. Empty string skips environment protection.'
+        required: false
+        type: string
+        default: ''
     outputs:
       release-url:
         description: 'URL of the created GitHub Release.'
@@ -602,6 +607,7 @@ jobs:
     needs: [build, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: ${{ inputs.environment }}
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') }}
     permissions:
       contents: write

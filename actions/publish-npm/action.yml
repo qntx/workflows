@@ -11,8 +11,8 @@ inputs:
     description: 'package.json version, forwarded from pack-npm.'
     required: true
   node-version:
-    required: false
-    default: '24'
+    description: 'Resolved Node.js version forwarded from pack-npm.'
+    required: true
   access:
     required: false
     default: 'public'

@@ -49,15 +49,15 @@ on:
         type: string
         default: 'bun'
       bun-version:
-        description: 'Bun version when package-manager is bun. Not latest.'
+        description: 'Explicit Bun version override when package-manager is bun. Empty resolves .bun-version, packageManager, devEngines.packageManager, then the pinned default.'
         required: false
         type: string
-        default: '1.4'
+        default: ''
       node-version:
-        description: 'Node.js when package-manager is npm. Not installed on the bun path. This job does not publish.'
+        description: 'Explicit Node.js override when package-manager is npm. Empty resolves .node-version, then the pinned default. Not installed on the bun path. This job does not publish.'
         required: false
         type: string
-        default: '24'
+        default: ''
       bench:
         description: 'Run bench:wasm after test:wasm.'
         required: false
@@ -132,17 +132,35 @@ jobs:
           dist-export: ${{ inputs.dist-export }}
           cache-key: wasm32
 
+      - name: Resolve Bun
+        id: bun-toolchain
+        if: ${{ inputs.package-manager == 'bun' }}
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
+          explicit-version: ${{ inputs.bun-version }}
+          working-directory: ${{ inputs.install-directory }}
+
       - name: Set up Bun
         if: ${{ inputs.package-manager == 'bun' }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: ${{ inputs.bun-version }}
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
+
+      - name: Resolve Node.js
+        id: node-toolchain
+        if: ${{ inputs.package-manager == 'npm' }}
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: node
+          explicit-version: ${{ inputs.node-version }}
+          working-directory: ${{ inputs.install-directory }}
 
       - name: Set up Node.js
         if: ${{ inputs.package-manager == 'npm' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: ${{ inputs.node-version }}
+          node-version: ${{ steps.node-toolchain.outputs.version }}
 
       # Last setup step: a success outcome here means the whole setup chain
       # ran clean, so the gates below key off steps.install.

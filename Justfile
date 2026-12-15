@@ -34,6 +34,7 @@ typecheck:
 # Unit tests for private composite actions.
 test-composites:
     bash actions/protect-sync-path/test.sh
+    bash actions/resolve-toolchain/test.sh
     bash actions/parse-env-block/test.sh
     bash actions/apt-install/test.sh
     bash actions/setup-rust/test.sh
