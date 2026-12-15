@@ -1,4 +1,4 @@
-# Caller owns on:. Pin at @v2.
+# Caller owns on:. Pin at a release commit.
 # schedule / workflow_dispatch squash-merge green Dependabot PRs.
 # Daily cron 0 4 * * * (04:00 UTC).
 # Do not checkout the PR. This workflow does not approve.
@@ -23,4 +23,4 @@ jobs:
       pull-requests: write
       checks: read
       actions: read
-    uses: qntx/workflows/.github/workflows/ops-dependabot.yml@v2
+    uses: qntx/workflows/.github/workflows/ops-dependabot.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0

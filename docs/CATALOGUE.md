@@ -8,7 +8,7 @@ Callee jobs do not set `jobs.<id>.name` unless noted. GitHub required checks mat
 
 ## Public API
 
-Consumers pin every public file at `@v2`. `@v2` moves only to published `v2.x.y` release commits (see [Releasing](#releasing)).
+Consumers pin every public file to a published release commit (see [PINNING.md](PINNING.md)).
 
 | File                    | `name:`               | Job ids                             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------- | --------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -99,7 +99,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
-`Self / Release` validates the tag (annotated, commit reachable from `origin/main`), publishes the GitHub Release, and force-moves `v<major>` to the release commit. Consumers pin `@v2` (moving) or `@v2.x.y` (immutable). Roll back a bad `v<major>` with `Self / Retag` (`tag` input: an existing `vX.Y.Z` tag).
+`Self / Release` validates the tag (annotated, commit reachable from `origin/main`), publishes the GitHub Release, and force-moves `v<major>` to the release commit. Consumers pin the release commit as [PINNING.md](PINNING.md) requires. Roll back a bad `v<major>` with `Self / Retag` (`tag` input: an existing `vX.Y.Z` tag).
 
 ## Compatibility aliases
 
@@ -113,7 +113,7 @@ Not a public API. Do not pin new callers here.
 The aliases stay because 13 qntx-labs repositories still call them at
 `@main` (12 `stale.yml`, 1 `repo-stale.yml`, found by code search on
 2026-11-24). They are removed only after every one of those callers has
-moved to `ops-stale.yml@v2` with `permissions: issues: write` +
+moved to a pinned release commit of `ops-stale.yml` with `permissions: issues: write` +
 `pull-requests: write` (see [MIGRATION.md](MIGRATION.md)) and a fresh code
 search across qntx and qntx-labs —
 `gh search code --owner qntx-labs 'qntx/workflows/.github/workflows/stale.yml'`,
