@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         default: ''
+      environment:
+        description: 'GitHub environment name. Empty string skips environment protection.'
+        required: false
+        type: string
+        default: ''
     outputs:
       release-url:
         description: 'URL of the created GitHub Release.'
@@ -77,6 +82,7 @@ jobs:
   release:
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    environment: ${{ inputs.environment }}
     permissions:
       contents: write
     outputs:

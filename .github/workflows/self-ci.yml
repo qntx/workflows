@@ -137,6 +137,7 @@ jobs:
         run: |
           set -euo pipefail
           bash actions/protect-sync-path/test.sh
+          bash actions/resolve-toolchain/test.sh
           bash actions/parse-env-block/test.sh
           bash actions/apt-install/test.sh
           bash actions/setup-rust/test.sh
@@ -145,6 +146,26 @@ jobs:
           bash actions/glibc-floor/test.sh
           bash actions/verified-download/test.sh
           bash fixtures/lib/test-github-api-retry.sh
+      - name: Move the repository fuzz pin aside
+        run: mv .github/nightly-toolchain "$RUNNER_TEMP/nightly-toolchain"
+      - name: Resolve fuzz default
+        id: fuzz-default
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: rust-fuzz
+      - name: Assert fuzz default
+        env:
+          VERSION: ${{ steps.fuzz-default.outputs.version }}
+          SOURCE: ${{ steps.fuzz-default.outputs.source }}
+          PATH_OUT: ${{ steps.fuzz-default.outputs.path }}
+        run: |
+          set -euo pipefail
+          [ "$VERSION" = nightly-2026-11-14 ]
+          [ "$SOURCE" = default ]
+          [ -z "$PATH_OUT" ]
+      - name: Restore the repository fuzz pin
+        if: always()
+        run: mv "$RUNNER_TEMP/nightly-toolchain" .github/nightly-toolchain
 
   tests:
     runs-on: ubuntu-latest
@@ -182,6 +203,20 @@ jobs:
       contents: read
     with:
       docs-path: actions/validate-docs-tree/fixtures/valid-docs
+
+  e2e-python:
+    uses: $/.github/workflows/ci-python.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixtures/python
+
+  e2e-python-default:
+    uses: $/.github/workflows/ci-python.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixtures/python-default
 
   e2e-rust:
     uses: $/.github/workflows/ci-rust.yml
@@ -224,6 +259,7 @@ jobs:
       contents: read
     with:
       working-directory: fixtures/bun
+      bun-version: 1.4.5
       rust: true
       scripts: test:rust
 
@@ -440,6 +476,7 @@ jobs:
       working-directory: fixtures/rust
       packages: fixture-a fixture-b
       dry-run: true
+      environment: self-ci
 
   e2e-publish-npm:
     uses: $/.github/workflows/publish-npm.yml
@@ -1134,6 +1171,98 @@ jobs:
           grep -q 'os-release: Debian GNU/Linux 11 (bullseye)' <<<"$out"
           echo 'floor-built binary runs inside debian:11'
 
+  e2e-toolchain-verify:
+    needs:
+      [
+        e2e-rust,
+        e2e-bun,
+        e2e-bun-rust,
+        e2e-python,
+        e2e-python-default,
+        e2e-fuzz,
+        e2e-wasm,
+        e2e-publish-npm,
+        e2e-hermes,
+        e2e-deploy-cloudflare,
+      ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: $/actions/hardened-checkout
+        with:
+          persist-credentials: false
+      - name: Assert resolver sources and locked cargo commands
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-bun / ci' \
+            'resolve-toolchain: bun 1.4.4 from .bun-version (fixtures/bun/.bun-version)'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-bun-rust / ci' \
+            'resolve-toolchain: bun 1.4.5 from input'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-wasm / ci' \
+            'resolve-toolchain: bun 1.4.0 from devEngines.packageManager (fixtures/wasm/package.json)'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-publish-npm / pack' \
+            'resolve-toolchain: node 26.13.0 from .node-version (fixtures/npm/.node-version)'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-deploy-cloudflare / deploy' \
+            'resolve-toolchain: bun 1.4.2 from packageManager (fixtures/cloudflare-worker/package.json)' \
+            'resolve-toolchain: node 26.15.0 from default'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-python / ci' \
+            'resolve-toolchain: python 3.13.18 from .python-version (fixtures/python/.python-version)'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-python-default / ci' \
+            'resolve-toolchain: python 3.15.3 from default'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-fuzz / plan' \
+            'resolve-toolchain: rust-fuzz nightly-2026-11-14 from .github/nightly-toolchain (.github/nightly-toolchain)'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-hermes / ci' \
+            'resolve-toolchain: bun 1.4.5 from default'
+          bash fixtures/release/assert-job-log.sh \
+            'e2e-rust / ci' \
+            'cargo clippy --locked --workspace --all-targets' \
+            'cargo build --locked --workspace --verbose' \
+            'cargo test --locked --workspace --verbose'
+
+  e2e-environment-verify:
+    needs: e2e-publish-crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - name: Assert the environment deployment exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          count=0
+          for _ in 1 2 3 4 5 6; do
+            count="$(gh api "repos/$REPO/deployments?environment=self-ci&sha=$SHA" --jq 'length')"
+            [ "$count" -ge 1 ] && break
+            sleep 5
+          done
+          echo "self-ci deployments at $SHA: $count"
+          if [ "$count" -lt 1 ]; then
+            echo "::error::publish-crates environment input did not produce a self-ci deployment at $SHA"
+            exit 1
+          fi
+
   scorecard:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1172,6 +1301,8 @@ jobs:
         composites,
         tests,
         docs,
+        e2e-python,
+        e2e-python-default,
         e2e-rust,
         e2e-rust-minimal,
         e2e-rust-packages,
@@ -1210,6 +1341,8 @@ jobs:
         e2e-release-rust-glibc,
         e2e-release-rust-glibc-verify,
         e2e-release-rust-glibc-arm-verify,
+        e2e-toolchain-verify,
+        e2e-environment-verify,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1225,6 +1358,8 @@ jobs:
           || needs.composites.result != 'success'
           || needs.tests.result != 'success'
           || needs.docs.result != 'success'
+          || needs.e2e-python.result != 'success'
+          || needs.e2e-python-default.result != 'success'
           || needs.e2e-rust.result != 'success'
           || needs.e2e-rust-minimal.result != 'success'
           || needs.e2e-rust-packages.result != 'success'
@@ -1256,7 +1391,9 @@ jobs:
           || needs.e2e-release-rust-extras-verify.result != 'success'
           || needs.e2e-release-rust-glibc.result != 'success'
           || needs.e2e-release-rust-glibc-verify.result != 'success'
-          || needs.e2e-release-rust-glibc-arm-verify.result != 'success' }}
+          || needs.e2e-release-rust-glibc-arm-verify.result != 'success'
+          || needs.e2e-toolchain-verify.result != 'success'
+          || needs.e2e-environment-verify.result != 'success' }}
         run: |
           echo '::error::a required Self / CI job failed, was cancelled, or was skipped'
           exit 1

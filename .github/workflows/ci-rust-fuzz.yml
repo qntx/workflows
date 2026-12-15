@@ -54,10 +54,10 @@ on:
         type: number
         default: 2048
       rust-version:
-        description: 'Nightly toolchain (cargo-fuzz needs unstable flags): nightly or nightly-YYYY-MM-DD.'
+        description: 'Explicit nightly toolchain override (cargo-fuzz needs unstable flags): nightly or nightly-YYYY-MM-DD. Empty resolves .github/nightly-toolchain, then the pinned dated default.'
         required: false
         type: string
-        default: 'nightly'
+        default: ''
       cargo-fuzz-version:
         description: 'cargo-fuzz release installed with cargo install --locked.'
         required: false
@@ -80,6 +80,7 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      rust-version: ${{ steps.rust.outputs.version }}
     steps:
       - uses: $/actions/hardened-checkout
         with:
@@ -87,12 +88,20 @@ jobs:
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
           fetch-depth: ${{ inputs.fetch-depth }}
 
+      - name: Resolve fuzz toolchain
+        id: rust
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: rust-fuzz
+          explicit-version: ${{ inputs.rust-version }}
+          working-directory: ${{ inputs.working-directory }}
+
       - id: plan
         env:
           WORK_DIR: ${{ inputs.working-directory }}
           FUZZ_DIR: ${{ inputs.fuzz-directory }}
           TARGETS: ${{ inputs.targets }}
-          RUST_VERSION: ${{ inputs.rust-version }}
+          RUST_VERSION: ${{ steps.rust.outputs.version }}
           CARGO_FUZZ_VERSION: ${{ inputs.cargo-fuzz-version }}
           MAX_TOTAL_TIME: ${{ inputs.max-total-time }}
           TIMEOUT: ${{ inputs.timeout }}
@@ -201,7 +210,7 @@ jobs:
       # (rust-src / llvm-tools are only needed by cargo fuzz coverage).
       - uses: $/actions/setup-rust
         with:
-          rust-version: ${{ inputs.rust-version }}
+          rust-version: ${{ needs.plan.outputs.rust-version }}
           working-directory: ${{ inputs.working-directory }}/${{ inputs.fuzz-directory }}
           components: ''
           cache-key: fuzz-${{ matrix.target }}

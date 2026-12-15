@@ -23,10 +23,10 @@ on:
         type: number
         default: 15
       python-version:
-        description: 'Python version to use for building.'
+        description: 'Explicit Python version override. Empty resolves .python-version, then the pinned default.'
         required: false
         type: string
-        default: '3.13'
+        default: ''
       repository-url:
         description: 'PyPI repository URL (use test.pypi.org for staging).'
         required: false

@@ -27,7 +27,9 @@ jobs:
 
 Do not pass `github.event.*` (issue titles, PR bodies, review comments) into `*-command` inputs. Those run via `bash -c` as the trusted caller.
 
-`ci-rust.yml` `deny: true` requires a Linux runner (cargo-deny-action is Docker). `features` must be `--all-features`, `--no-default-features`, `--features <list>`, or `--no-default-features --features <list>`. `rust-version` default `''` honours `<working-directory>/rust-toolchain.toml` or `rust-toolchain`, else `stable`; a non-empty value wins over the file. `doc: true` adds `cargo doc --workspace --no-deps` under `RUSTDOCFLAGS="-D warnings"`; `package-check: true` adds `cargo publish --workspace --dry-run --locked`. `each-feature: true` adds a `cargo hack check --each-feature --no-dev-deps` pass after Test — once per `packages` entry with `-p <pkg>`, or `--workspace` when `packages` is empty — proving every feature compiles alone. `packages` (whitespace-separated names) makes clippy, build, test, and doc run once per package with `-p <pkg>` instead of once with `--workspace`; separate invocations prevent Cargo feature unification across workspace members from masking minimal-configuration breakage. `fmt` and `deny` stay workspace-wide.
+`ci-rust.yml` `deny: true` requires a Linux runner (cargo-deny-action is Docker). `features` must be `--all-features`, `--no-default-features`, `--features <list>`, or `--no-default-features --features <list>`. `rust-version` default `''` honours `<working-directory>/rust-toolchain.toml` or `rust-toolchain`, else `stable`; a non-empty value wins over the file. Clippy, build, test, and the optional package dry-run all run Cargo with `--locked`. `doc: true` adds `cargo doc --workspace --no-deps` under `RUSTDOCFLAGS="-D warnings"`; `package-check: true` adds `cargo publish --workspace --dry-run --locked`. `each-feature: true` adds a `cargo hack check --each-feature --no-dev-deps` pass after Test — once per `packages` entry with `-p <pkg>`, or `--workspace` when `packages` is empty — proving every feature compiles alone. `packages` (whitespace-separated names) makes clippy, build, test, and doc run once per package with `-p <pkg>` instead of once with `--workspace`; separate invocations prevent Cargo feature unification across workspace members from masking minimal-configuration breakage. `fmt` and `deny` stay workspace-wide.
+
+Bun, Node.js, Python, and the cargo-fuzz nightly use the same resolver rule when their input is empty: explicit input first, then the caller's version file, then an exact pinned default. Discovery starts at the workflow's install, build, or working directory and walks up to the repository root. For Bun the ordered file sources are `.bun-version`, then a `package.json` top-level `packageManager` value beginning `bun@`, then `devEngines.packageManager` naming Bun; an ancestor `packageManager` wins over a nearer `devEngines` entry. Node.js reads `.node-version`, Python reads `.python-version`, and fuzz reads only the repository-root `.github/nightly-toolchain`. The exact defaults are Bun `1.4.5`, Node.js `26.15.0`, Python `3.15.3`, and `nightly-2026-11-14` for fuzz. The resolver prints the winning version, source, and path in the job log and step summary. Explicit and file values are passed through unchanged, so callers that require exact toolchains should pin an exact `x.y.z` or dated nightly in their input or file.
 
 `astral-sh/setup-uv` is pinned at v10. This repository sets `enable-cache: true` or `false` explicitly. Do not use `auto`: v10 turns cache off on tag push, `release`, `pull_request_target`, and `workflow_run`.
 
@@ -117,9 +119,9 @@ bun validate-docs-tree.ts "$docsDir" --lint
 
 Rust-free CI stays `ci-bun.yml`. Wasm CI is a sibling job. Caller job id `wasm`. Do not set `jobs.wasm.name`. Check-run is `wasm / ci`. Pin as [PINNING.md](PINNING.md) shows. Do not `uses:` `actions/setup-wasm`. Bindgen version is not an input.
 
-`timeout-minutes` may be omitted (default 30). `bun-version` may be omitted (default `1.4`, not `latest`, not `1.4.0`). `package-manager` is `bun` or `npm`. Copy `examples/ci-wasm.yml`.
+`timeout-minutes` may be omitted (default 30). `bun-version` and `node-version` may be omitted; empty values use the resolver described above. `package-manager` is `bun` or `npm`. Copy `examples/ci-wasm.yml`.
 
-Inputs: `runs-on` (`ubuntu-latest`), `timeout-minutes` (`30`), `working-directory` (`.`), `install-directory` (`.`), `language` (`rust`; set `c` when `build:wasm` compiles C with clang instead of a cargo cdylib — `cargo-directory`/`targets` are ignored and `rust-checks` must be `false`), `cargo-directory` (`.`), `submodules` (`false`), `fetch-depth` (`1`), `package-manager` (`bun`), `bun-version` (`1.4`), `node-version` (`24`, not installed on the bun path), `bench` (`false`), `rust-checks` (`true`; set `false` when a sibling `ci-rust` job already runs fmt/clippy/test), `scripts` (`''`; whitespace-separated extra package scripts run after `test:wasm`/`bench:wasm`), `scripts-directory` (`''`; Extra scripts step directory, falls back to `working-directory`), `dist-export` (`./wasm`; `.` selects the root export of a dedicated wasm package), `targets` (`wasm32-unknown-unknown`), `apt-packages` (`clang lld llvm`).
+Inputs: `runs-on` (`ubuntu-latest`), `timeout-minutes` (`30`), `working-directory` (`.`), `install-directory` (`.`), `language` (`rust`; set `c` when `build:wasm` compiles C with clang instead of a cargo cdylib — `cargo-directory`/`targets` are ignored and `rust-checks` must be `false`), `cargo-directory` (`.`), `submodules` (`false`), `fetch-depth` (`1`), `package-manager` (`bun`), `bun-version` (`''`; resolved), `node-version` (`''`; resolved, not installed on the bun path), `bench` (`false`), `rust-checks` (`true`; set `false` when a sibling `ci-rust` job already runs fmt/clippy/test), `scripts` (`''`; whitespace-separated extra package scripts run after `test:wasm`/`bench:wasm`), `scripts-directory` (`''`; Extra scripts step directory, falls back to `working-directory`), `dist-export` (`./wasm`; `.` selects the root export of a dedicated wasm package), `targets` (`wasm32-unknown-unknown`), `apt-packages` (`clang lld llvm`).
 
 `setup-wasm` package contract: `files` is an array containing `dist` (other entries must be `dist/` paths or top-level license/readme/changelog files); `sideEffects` contains `**/*.wasm`; `scripts.build:wasm` and `scripts.test:wasm` exist; `install`/`postinstall`/`prepublish` scripts are forbidden; `devEngines.packageManager`, when present, must name the same package manager with `onFail: ignore`. The `dist-export` exports key must resolve to a file under `dist/` and at least one `dist/*.wasm` must exist. `prepublishOnly` is not part of the contract — `publish-npm.yml` builds wasm itself and publishes with `--ignore-scripts`.
 
@@ -143,7 +145,7 @@ jobs:
 
 Time-boxed cargo-fuzz matrix, `fail-fast: false`, one job per target. `working-directory` is the crate that owns the fuzz project; `fuzz-directory` (default `fuzz`) points inside it and is jailed to the workspace. `targets` empty runs every `fuzz_targets/*.rs` stem. Check-run is `<caller-job> / <target>`.
 
-`rust-version` accepts `nightly` or `nightly-YYYY-MM-DD` only (cargo-fuzz needs unstable flags; default `nightly`). `cargo-fuzz-version` is a pinned `cargo install --locked` release (default `0.13.2`). libFuzzer flags per target: `max-total-time` (default 60s), `timeout` (default 5s), `rss-limit-mb` (default 2048). `apt-packages` defaults empty — current cargo-fuzz links libFuzzer with the toolchain's bundled runtime; set `clang` only for crates whose build needs it.
+`rust-version` accepts `nightly` or `nightly-YYYY-MM-DD` only (cargo-fuzz needs unstable flags). Empty resolves `.github/nightly-toolchain`, then the exact default `nightly-2026-11-14`. `cargo-fuzz-version` is a pinned `cargo install --locked` release (default `0.13.2`). libFuzzer flags per target: `max-total-time` (default 60s), `timeout` (default 5s), `rss-limit-mb` (default 2048). `apt-packages` defaults empty — current cargo-fuzz links libFuzzer with the toolchain's bundled runtime; set `clang` only for crates whose build needs it.
 
 The committed `fuzz/corpus/` seeds each run; corpus growth is not committed or uploaded. On failure, `<fuzz-directory>/artifacts/<target>/` uploads as `fuzz-artifacts-<target>` for 7 days.
 
@@ -211,7 +213,7 @@ permissions:
   id-token: write
 ```
 
-Each npm package needs its own Trusted Publisher on npmjs.com naming the **caller repository** and the **caller workflow filename** (the file that `uses:` `publish-npm.yml`). The caller job must grant `id-token: write`. There is no `NPM_TOKEN` path and no `registry-url` input: trusted publishing exists only on registry.npmjs.org. The npm CLI must be >= 11.5.1 (default `node-version: '24'` ships it); the job fails clearly otherwise.
+Each npm package needs its own Trusted Publisher on npmjs.com naming the **caller repository** and the **caller workflow filename** (the file that `uses:` `publish-npm.yml`). The caller job must grant `id-token: write`. There is no `NPM_TOKEN` path and no `registry-url` input: trusted publishing exists only on registry.npmjs.org. The npm CLI must be >= 11.5.1; empty `node-version` resolves `.node-version` or the exact Node.js default in the unprivileged pack job and passes that same version to the privileged publish job. The job fails clearly otherwise. The `environment` input (default `''`) sets the GitHub environment only on the privileged publish job, not on pack.
 
 Former `publish-npm-bun.yml` callers pass `package-manager: bun`.
 
@@ -296,7 +298,7 @@ secrets:
   CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 ```
 
-`dry-run: true` runs `cargo publish -p <each> --dry-run --locked` in one invocation (topological order, unpublished path deps resolve between listed members) and does not need `CARGO_REGISTRY_TOKEN`.
+`dry-run: true` runs `cargo publish -p <each> --dry-run --locked` in one invocation (topological order, unpublished path deps resolve between listed members) and does not need `CARGO_REGISTRY_TOKEN`. The `environment` input (default `''`) sets the publish job's GitHub environment.
 
 ## Publish / container
 
@@ -323,7 +325,7 @@ with:
   attest: false
 ```
 
-Default `push: true` runs job `publish` when `attest: true`, or job `push` (`name: publish`) when `attest: false`. `push: false` runs job `build`. Default platforms are `linux/amd64,linux/arm64`. Pin `platforms: linux/amd64` to skip QEMU.
+Default `push: true` runs job `publish` when `attest: true`, or job `push` (`name: publish`) when `attest: false`. `push: false` runs job `build`. Default platforms are `linux/amd64,linux/arm64`. Pin `platforms: linux/amd64` to skip QEMU. The `environment` input (default `''`) sets the GitHub environment on the privileged `publish`/`push` jobs, not on the unprivileged build-only job.
 
 ## Deploy / Pages
 
@@ -474,7 +476,7 @@ Splitting the monolithic job changes one thing: the smoke and the rollback now r
 
 ## Release
 
-`release.yml` and `release-rust.yml`. `release-rust.yml` `targets` (default: all five gnu/apple/msvc triples) selects the build matrix; pass a whitespace-separated subset to skip platforms the project does not support, or append the opt-in `x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl` triples for statically linked Linux binaries (built natively on `ubuntu-24.04` / `ubuntu-24.04-arm` via `musl-tools`). Linux build runners are pinned to `ubuntu-24.04`. `artifact-prefix` (default `dist`) renames the `dist-<target>` artifacts when one run calls the workflow for the same target more than once. Copy `examples/release-rust.yml`.
+`release.yml` and `release-rust.yml`. Both accept `environment` (default `''`); it sets the GitHub environment on the release job. `release-rust.yml` `targets` (default: all five gnu/apple/msvc triples) selects the build matrix; pass a whitespace-separated subset to skip platforms the project does not support, or append the opt-in `x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl` triples for statically linked Linux binaries (built natively on `ubuntu-24.04` / `ubuntu-24.04-arm` via `musl-tools`). Linux build runners are pinned to `ubuntu-24.04`. `artifact-prefix` (default `dist`) renames the `dist-<target>` artifacts when one run calls the workflow for the same target more than once. Copy `examples/release-rust.yml`.
 
 Opt-in extras, all off by default so existing callers keep today's behaviour:
 

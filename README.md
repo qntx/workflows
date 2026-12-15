@@ -6,6 +6,10 @@ Reusable GitHub Actions workflows for QuantX repositories.
 
 User documentation lives in [docs/](docs/); changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
+## Pinning
+
+Consumers pin the full commit hash of a published `vX.Y.Z` release with the release version in a same-line comment, and keep the pin current with Dependabot. The moving `@v2` tag is a release alias and rollback mechanism, not a consumer pin. See [docs/PINNING.md](docs/PINNING.md) and [SECURITY.md](SECURITY.md).
+
 ## License
 
 Licensed under the MIT License ([LICENSE](LICENSE) or <https://opensource.org/licenses/MIT>).

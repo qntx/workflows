@@ -28,9 +28,14 @@ jobs:
       - uses: $/actions/hardened-checkout
         with:
           persist-credentials: false
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: '1.4'
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - uses: $/actions/org-health
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

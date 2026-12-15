@@ -189,10 +189,10 @@ jobs:
           # word-split is intentional
           # shellcheck disable=SC2086
           if [ -z "$PACKAGES" ]; then
-            cargo clippy --workspace --all-targets $FEATURES -- -D warnings
+            cargo clippy --locked --workspace --all-targets $FEATURES -- -D warnings
           else
             for p in $PACKAGES; do
-              cargo clippy -p "$p" --all-targets $FEATURES -- -D warnings
+              cargo clippy --locked -p "$p" --all-targets $FEATURES -- -D warnings
             done
           fi
 
@@ -204,10 +204,10 @@ jobs:
           # word-split is intentional
           # shellcheck disable=SC2086
           if [ -z "$PACKAGES" ]; then
-            cargo build --workspace --verbose $FEATURES
+            cargo build --locked --workspace --verbose $FEATURES
           else
             for p in $PACKAGES; do
-              cargo build -p "$p" --verbose $FEATURES
+              cargo build --locked -p "$p" --verbose $FEATURES
             done
           fi
 
@@ -219,10 +219,10 @@ jobs:
           # word-split is intentional
           # shellcheck disable=SC2086
           if [ -z "$PACKAGES" ]; then
-            cargo test --workspace --verbose $FEATURES
+            cargo test --locked --workspace --verbose $FEATURES
           else
             for p in $PACKAGES; do
-              cargo test -p "$p" --verbose $FEATURES
+              cargo test --locked -p "$p" --verbose $FEATURES
             done
           fi
 

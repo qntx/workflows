@@ -40,11 +40,13 @@ Security fixes land on `main`. Historical `v1` / `v1.0.0` tags are
 unsupported. Immutable SemVer tags of the current major, once published,
 receive fixes as patch releases on that major.
 
-The default consumer pin is the moving major tag `@v2`. `Self / Retag`
-force-moves it to `origin/main`. Consumers that pin `@v2` consume every
-subsequent commit after a retag. Pin a commit SHA or an immutable
-`vX.Y.Z` tag only when a specific consumer wants a freeze. That is
-opt-in, not the org standard.
+The default consumer pin is the full commit hash of a published `vX.Y.Z`
+release, with the release version in a same-line comment (for example,
+`@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0`). Dependabot's
+`github-actions` ecosystem updates those pins. The annotated moving major
+tag `@v2` exists only as a release alias and rollback mechanism; consumers
+must not use it, because a moving tag changes release-permissioned workflow
+code without a reviewed change in the caller.
 
 ## Reporting a vulnerability
 

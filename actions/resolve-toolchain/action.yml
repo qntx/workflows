@@ -1,0 +1,34 @@
+name: resolve-toolchain
+description: 'Resolve a toolchain version from an explicit input, caller version files, or the pinned exact default.'
+inputs:
+  tool:
+    description: 'Toolchain to resolve: bun, node, python, or rust-fuzz.'
+    required: true
+  explicit-version:
+    description: 'Caller-supplied version. Non-empty wins over every file and the default.'
+    required: false
+    default: ''
+  working-directory:
+    description: 'Directory where caller version-file discovery starts, relative to GITHUB_WORKSPACE. Discovery walks up to the repository root.'
+    required: false
+    default: '.'
+outputs:
+  version:
+    description: 'Resolved version.'
+    value: ${{ steps.resolve.outputs.version }}
+  source:
+    description: 'Winning source: input, a version-file name, or default.'
+    value: ${{ steps.resolve.outputs.source }}
+  path:
+    description: 'Repository-relative path of the winning version file. Empty for input and default.'
+    value: ${{ steps.resolve.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        EXPLICIT_VERSION: ${{ inputs.explicit-version }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: bash "$GITHUB_ACTION_PATH/resolve.sh"

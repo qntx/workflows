@@ -29,10 +29,10 @@ on:
         type: number
         default: 20
       python-version:
-        description: 'Python version to use.'
+        description: 'Explicit Python version override. Empty resolves .python-version, then the pinned default.'
         required: false
         type: string
-        default: '3.13'
+        default: ''
       lint-command:
         description: 'Command used to lint the project.'
         required: false
@@ -63,11 +63,19 @@ jobs:
           submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
           fetch-depth: ${{ inputs.fetch-depth }}
 
+      - name: Resolve Python
+        id: python-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: python
+          explicit-version: ${{ inputs.python-version }}
+          working-directory: ${{ inputs.working-directory }}
+
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-          python-version: ${{ inputs.python-version }}
+          python-version: ${{ steps.python-toolchain.outputs.version }}
           working-directory: ${{ inputs.working-directory }}
 
       - name: Install dependencies
