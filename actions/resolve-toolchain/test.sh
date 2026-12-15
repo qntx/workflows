@@ -120,7 +120,7 @@ expect_resolve 'python version file' '3.12' '.python-version' 'sub/.python-versi
 
 new_ws
 tool=python
-expect_resolve 'python default' '3.15.3' 'default' ''
+expect_resolve 'python default' '3.15.2' 'default' ''
 
 new_ws
 tool=rust-fuzz
@@ -160,14 +160,50 @@ expect_fail_msg 'bad working directory charset' 'charset' \
   env GITHUB_WORKSPACE="$ws" WORKING_DIRECTORY='sub;rm' TOOL=bun EXPLICIT_VERSION='' \
   GITHUB_OUTPUT="$(mktemp "$root/badout6.XXXXXX")" GITHUB_STEP_SUMMARY="$(mktemp "$root/badsum6.XXXXXX")" bash "$dir/resolve.sh"
 
+new_ws
+evil="$ws/evil
+version=1.0.0;x"
+mkdir -p "$evil"
+printf '%s\n' '1.4.4' >"$evil/.bun-version"
+ln -s "$evil" "$ws/pkg"
+expect_fail_msg 'symlinked working directory resolves to disallowed path' 'disallowed path' \
+  env GITHUB_WORKSPACE="$ws" WORKING_DIRECTORY=pkg TOOL=bun EXPLICIT_VERSION='' \
+  GITHUB_OUTPUT="$(mktemp "$root/badout7.XXXXXX")" GITHUB_STEP_SUMMARY="$(mktemp "$root/badsum7.XXXXXX")" bash "$dir/resolve.sh"
+
+new_ws
+mkdir -p "$ws/target"
+printf '%s\n' '1.4.4' >"$ws/target/version"
+ln -s ../target/version "$ws/sub/.bun-version"
+expect_fail_msg 'symlinked version file' 'must not be a symlink' \
+  env GITHUB_WORKSPACE="$ws" WORKING_DIRECTORY=sub/deep TOOL=bun EXPLICIT_VERSION='' \
+  GITHUB_OUTPUT="$(mktemp "$root/badout8.XXXXXX")" GITHUB_STEP_SUMMARY="$(mktemp "$root/badsum8.XXXXXX")" bash "$dir/resolve.sh"
+
 script="$dir/resolve.sh"
 if grep -F "bun) DEFAULT_VERSION='1.4.5'" "$script" >/dev/null &&
   grep -F "node) DEFAULT_VERSION='26.15.0'" "$script" >/dev/null &&
-  grep -F "python) DEFAULT_VERSION='3.15.3'" "$script" >/dev/null &&
+  grep -F "python) DEFAULT_VERSION='3.15.2'" "$script" >/dev/null &&
   grep -F "rust-fuzz) DEFAULT_VERSION='nightly-2026-11-14'" "$script" >/dev/null; then
   echo 'ok exact defaults'
 else
   echo 'FAIL exact defaults'
+  fail=1
+fi
+
+repo_root="$(cd "$dir/../.." && pwd)"
+default_count=0
+defaults_documented=1
+while IFS= read -r value; do
+  default_count=$((default_count + 1))
+  if grep -F "$value" "$repo_root/docs/CONSUMERS.md" >/dev/null &&
+    grep -F "$value" "$repo_root/docs/MIGRATION.md" >/dev/null; then
+    echo "ok default documented: $value"
+  else
+    echo "FAIL default missing from consumer or migration docs: $value"
+    defaults_documented=0
+  fi
+done < <(sed -n "s/^  [a-z-]*) DEFAULT_VERSION='\([^']*\)' ;;$/\1/p" "$script")
+if [ "$default_count" -ne 4 ] || [ "$defaults_documented" -ne 1 ]; then
+  echo 'FAIL default documentation drift check'
   fail=1
 fi
 

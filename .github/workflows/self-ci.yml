@@ -118,7 +118,14 @@ jobs:
       contents: read
     steps:
       - uses: $/actions/hardened-checkout
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - name: Install and check
         run: |
           set -euo pipefail
@@ -174,7 +181,14 @@ jobs:
       contents: read
     steps:
       - uses: $/actions/hardened-checkout
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - name: Install and test validator
         working-directory: actions/validate-docs-tree
         run: |
@@ -488,6 +502,7 @@ jobs:
       install-directory: fixtures/npm
       working-directory: fixtures/npm
       dry-run: true
+      environment: self-ci-npm
 
   e2e-publish-npm-wasm:
     uses: $/.github/workflows/publish-npm.yml
@@ -587,7 +602,14 @@ jobs:
       - uses: $/actions/hardened-checkout
         with:
           persist-credentials: false
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - name: Download dist artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -681,7 +703,14 @@ jobs:
       - uses: $/actions/hardened-checkout
         with:
           persist-credentials: false
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - name: Download dist artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -768,7 +797,14 @@ jobs:
       - uses: $/actions/hardened-checkout
         with:
           persist-credentials: false
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - name: Download extras artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -865,7 +901,14 @@ jobs:
       - uses: $/actions/hardened-checkout
         with:
           persist-credentials: false
+      - name: Resolve Bun
+        id: bun-toolchain
+        uses: $/actions/resolve-toolchain
+        with:
+          tool: bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-toolchain.outputs.version }}
       - name: Download glibc artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1223,7 +1266,7 @@ jobs:
             'resolve-toolchain: python 3.13.18 from .python-version (fixtures/python/.python-version)'
           bash fixtures/release/assert-job-log.sh \
             'e2e-python-default / ci' \
-            'resolve-toolchain: python 3.15.3 from default'
+            'resolve-toolchain: python 3.15.2 from default'
           bash fixtures/release/assert-job-log.sh \
             'e2e-fuzz / plan' \
             'resolve-toolchain: rust-fuzz nightly-2026-11-14 from .github/nightly-toolchain (.github/nightly-toolchain)'
@@ -1237,7 +1280,7 @@ jobs:
             'cargo test --locked --workspace --verbose'
 
   e2e-environment-verify:
-    needs: e2e-publish-crates
+    needs: [e2e-publish-crates, e2e-publish-npm]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1252,14 +1295,21 @@ jobs:
         run: |
           set -euo pipefail
           count=0
+          npm_count=0
           for _ in 1 2 3 4 5 6; do
             count="$(gh api "repos/$REPO/deployments?environment=self-ci&sha=$SHA" --jq 'length')"
-            [ "$count" -ge 1 ] && break
+            npm_count="$(gh api "repos/$REPO/deployments?environment=self-ci-npm&sha=$SHA" --jq 'length')"
+            [ "$count" -ge 1 ] && [ "$npm_count" -ge 1 ] && break
             sleep 5
           done
           echo "self-ci deployments at $SHA: $count"
+          echo "self-ci-npm deployments at $SHA: $npm_count"
           if [ "$count" -lt 1 ]; then
             echo "::error::publish-crates environment input did not produce a self-ci deployment at $SHA"
+            exit 1
+          fi
+          if [ "$npm_count" -ne 1 ]; then
+            echo "::error::publish-npm environment input produced $npm_count self-ci-npm deployments at $SHA; expected exactly 1 on the privileged publish job"
             exit 1
           fi
 

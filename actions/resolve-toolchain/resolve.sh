@@ -14,13 +14,22 @@ REL="${WORKING_DIRECTORY:-.}"
 case "$TOOL" in
   bun) DEFAULT_VERSION='1.4.5' ;;
   node) DEFAULT_VERSION='26.15.0' ;;
-  python) DEFAULT_VERSION='3.15.3' ;;
+  python) DEFAULT_VERSION='3.15.2' ;;
   rust-fuzz) DEFAULT_VERSION='nightly-2026-11-14' ;;
   *) fail "unknown tool: ${TOOL}" ;;
 esac
 
 workspace="${GITHUB_WORKSPACE:-$PWD}"
 root="$(realpath "$workspace")"
+
+rel_path() {
+  local abs="$1"
+  if [ "$abs" = "$root" ]; then
+    printf '.'
+  else
+    printf '%s' "${abs#"$root"/}"
+  fi
+}
 
 if [[ "$REL" = /* ]]; then
   fail "working-directory must be relative: ${REL}"
@@ -34,28 +43,25 @@ fi
 if ! start="$(realpath "$root/$REL" 2>/dev/null)" || [ ! -d "$start" ]; then
   fail "working-directory does not exist: ${REL}"
 fi
+if ! [[ "$(rel_path "$start")" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+  fail "working-directory resolves to a disallowed path: ${REL}"
+fi
 if [ "$start" != "$root" ] && [ "${start#"$root"/}" = "$start" ]; then
   fail "working-directory escapes workspace: ${REL}"
 fi
-
-rel_path() {
-  local abs="$1"
-  if [ "$abs" = "$root" ]; then
-    printf '.'
-  else
-    printf '%s' "${abs#"$root"/}"
-  fi
-}
 
 read_version_file() {
   awk 'NF { print $1; exit }' "$1"
 }
 
+FOUND_FILE=''
 find_file_up() {
   local name="$1" d="$start"
+  FOUND_FILE=''
   while true; do
+    [ -L "$d/$name" ] && fail "version file must not be a symlink: $(rel_path "$d")/$name"
     if [ -f "$d/$name" ]; then
-      printf '%s' "$d/$name"
+      FOUND_FILE="$d/$name"
       return 0
     fi
     [ "$d" = "$root" ] && return 1
@@ -71,6 +77,7 @@ find_bun_package() {
   FOUND_VERSION=''
   while true; do
     file="$d/package.json"
+    [ -L "$file" ] && fail "version file must not be a symlink: $(rel_path "$d")/package.json"
     if [ -f "$file" ]; then
       case "$kind" in
         packageManager)
@@ -114,7 +121,8 @@ if [ -n "$EXPLICIT" ]; then
 else
   case "$TOOL" in
     bun)
-      if file="$(find_file_up '.bun-version')"; then
+      if find_file_up '.bun-version'; then
+        file="$FOUND_FILE"
         version="$(read_version_file "$file")"
         source='.bun-version'
         path="$(rel_path "$file")"
@@ -129,14 +137,16 @@ else
       fi
       ;;
     node)
-      if file="$(find_file_up '.node-version')"; then
+      if find_file_up '.node-version'; then
+        file="$FOUND_FILE"
         version="$(read_version_file "$file")"
         source='.node-version'
         path="$(rel_path "$file")"
       fi
       ;;
     python)
-      if file="$(find_file_up '.python-version')"; then
+      if find_file_up '.python-version'; then
+        file="$FOUND_FILE"
         version="$(read_version_file "$file")"
         source='.python-version'
         path="$(rel_path "$file")"
@@ -144,6 +154,7 @@ else
       ;;
     rust-fuzz)
       file="$root/.github/nightly-toolchain"
+      [ -L "$file" ] && fail 'version file must not be a symlink: .github/nightly-toolchain'
       if [ -f "$file" ]; then
         version="$(read_version_file "$file")"
         source='.github/nightly-toolchain'
@@ -161,6 +172,9 @@ fi
 
 if ! [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
   fail "${TOOL} version charset: ${version}"
+fi
+if ! [[ "$path" =~ ^[A-Za-z0-9._/-]*$ ]]; then
+  fail 'resolved version-file path contains disallowed characters'
 fi
 
 {
