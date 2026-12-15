@@ -42,7 +42,7 @@ receive fixes as patch releases on that major.
 
 The default consumer pin is the full commit hash of a published `vX.Y.Z`
 release, with the release version in a same-line comment (for example,
-`@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0`). Dependabot's
+`@b80a6b985e77af629acf98f880d601bf79ed10fe # v2.16.0`). Dependabot's
 `github-actions` ecosystem updates those pins. The annotated moving major
 tag `@v2` exists only as a release alias and rollback mechanism; consumers
 must not use it, because a moving tag changes release-permissioned workflow
