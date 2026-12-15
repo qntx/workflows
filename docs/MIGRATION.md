@@ -2,6 +2,18 @@
 
 No shims. Old filenames are deleted. Change every `uses:` in the same window. Pin every public callee as [PINNING.md](PINNING.md) requires. `v2.0.0` is a historical immutable tag, not the consumer pin.
 
+## v2 to v3
+
+Before moving a caller to v3, check these behavior changes:
+
+- `ci-node.yml` is removed. Confirm the caller does not use it.
+- Toolchain inputs and version files must match `^[A-Za-z0-9][A-Za-z0-9._+-]*$`; ranges and aliases such as `lts/*` and `^1.4.0` fail.
+- `deploy-cloudflare.yml` no longer treats an empty `bun-version` as a request to skip Bun; it installs the resolved Bun version.
+
+Blank Bun, Node.js, Python, and cargo-fuzz inputs fall back to exact defaults: Bun `1.4.5`, Node.js `26.15.0`, Python `3.15.2`, and `nightly-2026-11-14`. Bun resolution checks `.bun-version`, then top-level `packageManager`, then `devEngines.packageManager` before that default. Many current qntx Bun callers resolve `1.4.0` from `devEngines.packageManager` or `packageManager`, so they remain on `1.4.0` until their own `package.json` changes. Explicit input and file values pass through unchanged; exactness beyond the default remains caller-owned.
+
+No current qntx caller needs a code change for v3. The post-change org audit replayed 89 ecosystem resolutions across 73 affected invocations in 29 repositories with zero errors; it found no `ci-node.yml` caller, no rejected range or alias, and no reliance on the removed empty-`bun-version` skip behavior.
+
 ## Exact toolchain resolution
 
 Blank Bun, Node.js, Python, and cargo-fuzz toolchain inputs no longer select the moving `1.4`, `24`, `3.13`, or `nightly` toolchains. Resolution is explicit input first, then caller version files, then an exact pinned default. Bun files are `.bun-version`, top-level `packageManager` beginning `bun@`, then `devEngines.packageManager` naming Bun; Node.js reads `.node-version`; Python reads `.python-version`; fuzz reads the repository-root `.github/nightly-toolchain`. The fallback pins are Bun `1.4.5`, Node.js `26.15.0`, Python `3.15.2`, and `nightly-2026-11-14` for fuzz.
