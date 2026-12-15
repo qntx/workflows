@@ -1,4 +1,4 @@
-# Caller owns on:. Pin at @v2.
+# Caller owns on:. Pin at a release commit.
 # Pull requests dry-run (no Cloudflare credentials needed); pushes to main
 # deploy behind the `production` environment's approvals and env-scoped token.
 name: Deploy
@@ -14,7 +14,7 @@ permissions:
 jobs:
   dry-run:
     if: github.event_name == 'pull_request'
-    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@v2
+    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     with:
@@ -25,7 +25,7 @@ jobs:
 
   deploy:
     if: github.event_name == 'push'
-    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@v2
+    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     secrets:

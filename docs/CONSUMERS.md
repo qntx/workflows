@@ -2,12 +2,12 @@
 
 The caller owns `on:`. Callees only declare `workflow_call` inputs, secrets, and outputs.
 
-Pin every public callee at `@v2`. `v2` is the annotated moving major tag; it moves only to published `v2.x.y` release commits. For an immutable pin use `@v2.x.y`. Releases are cut by pushing an annotated `vX.Y.Z` tag on a `main` commit. `v2.0.0` is a historical immutable tag, not the consumer pin.
+Pin every public callee as [PINNING.md](PINNING.md) requires: the full commit hash of a published release, with the release version in a same-line comment.
 
 ```yaml
 jobs:
   ci:
-    uses: qntx/workflows/.github/workflows/ci-rust.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-rust.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
 ```
 
 GitHub intersects caller job `permissions` with the callee. Org `default_workflow_permissions: write` does **not** include `id-token` or `attestations`. OIDC and provenance require those keys on the caller job.
@@ -19,7 +19,7 @@ Do not `uses:` anything under `actions/`. Nested `uses:` jobs may set only `name
 ```yaml
 jobs:
   ci:
-    uses: qntx/workflows/.github/workflows/ci-rust.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-rust.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     concurrency:
       group: ci-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
@@ -58,7 +58,7 @@ In `ci-rust.yml`, `ci-bun.yml`, and `ci-wasm.yml` the gates run independently: e
 
 `ci-bun.yml` also covers two bespoke side-jobs the org hand-rolls today — qntx/bot's `vectors` job and qntx/nostr's `wasm-artifacts` job (qntx/spark `generated` and qntx/social's check job are the same shape): `node-version-file` installs Node from a `.node-version`-style file (repo-root-relative) after Bun, and `require-clean-tree` adds a gate that runs `git diff --exit-code` over the whole worktree after the other steps — the "generated files are committed" check. Pair it with `scripts:` for the generator itself; untracked files are not considered, matching the bespoke jobs.
 
-`ci-docs.yml` callers use job id `docs`. Do not set `jobs.docs.name` or the required check is `Docs / ci`. Pin `@v2`. Copy `examples/ci-docs.yml`.
+`ci-docs.yml` callers use job id `docs`. Do not set `jobs.docs.name` or the required check is `Docs / ci`. Pin as [PINNING.md](PINNING.md) shows. Copy `examples/ci-docs.yml`.
 
 ```yaml
 # .github/workflows/ci-docs.yml
@@ -75,7 +75,7 @@ permissions:
 
 jobs:
   docs:
-    uses: qntx/workflows/.github/workflows/ci-docs.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-docs.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
 ```
@@ -115,7 +115,7 @@ bun validate-docs-tree.ts "$docsDir" --lint
 
 ### ci-wasm
 
-Rust-free CI stays `ci-bun.yml`. Wasm CI is a sibling job. Caller job id `wasm`. Do not set `jobs.wasm.name`. Check-run is `wasm / ci`. Pin `@v2`. `@v2` does not move on merge; it moves to the published `v2.x.y` commit when a release is cut. Do not `uses:` `actions/setup-wasm`. Bindgen version is not an input.
+Rust-free CI stays `ci-bun.yml`. Wasm CI is a sibling job. Caller job id `wasm`. Do not set `jobs.wasm.name`. Check-run is `wasm / ci`. Pin as [PINNING.md](PINNING.md) shows. Do not `uses:` `actions/setup-wasm`. Bindgen version is not an input.
 
 `timeout-minutes` may be omitted (default 30). `bun-version` may be omitted (default `1.4`, not `latest`, not `1.4.0`). `package-manager` is `bun` or `npm`. Copy `examples/ci-wasm.yml`.
 
@@ -130,7 +130,7 @@ Cross-target `cargo build` matrix for `targets` (required, whitespace-separated 
 ```yaml
 jobs:
   cross:
-    uses: qntx/workflows/.github/workflows/ci-rust-cross.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-rust-cross.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     with:
@@ -150,7 +150,7 @@ The committed `fuzz/corpus/` seeds each run; corpus growth is not committed or u
 ```yaml
 jobs:
   fuzz:
-    uses: qntx/workflows/.github/workflows/ci-rust-fuzz.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-rust-fuzz.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     with:
@@ -164,7 +164,7 @@ Builds facebook/hermes at `hermes-commit` (required, 40 lowercase hex) on ubuntu
 ```yaml
 jobs:
   hermes:
-    uses: qntx/workflows/.github/workflows/ci-hermes.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-hermes.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     with:
@@ -172,7 +172,7 @@ jobs:
 ```
 
 ```yaml
-# Caller owns on:. Pin at @v2.
+# Caller owns on:. Pin at a release commit.
 # ci-bun stays the Rust-free job. This job is the wasm build.
 # Required check-run: wasm / ci. Do not set jobs.wasm.name.
 name: CI
@@ -188,12 +188,12 @@ permissions:
 
 jobs:
   ci:
-    uses: qntx/workflows/.github/workflows/ci-bun.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-bun.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
 
   wasm:
-    uses: qntx/workflows/.github/workflows/ci-wasm.yml@v2
+    uses: qntx/workflows/.github/workflows/ci-wasm.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     with:
@@ -224,7 +224,7 @@ jobs:
       fail-fast: false
       matrix:
         package: [packages/a, packages/b]
-    uses: qntx/workflows/.github/workflows/publish-npm.yml@v2
+    uses: qntx/workflows/.github/workflows/publish-npm.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
       id-token: write
@@ -238,14 +238,14 @@ Each npm package needs its own Trusted Publisher. Caller owns which packages to 
 
 ### wasm
 
-Set `wasm: true` only together with `timeout-minutes: 30` (`with:`, not a job key). That path runs `setup-wasm` in the publish job, runs `build:wasm` once, and adds `--ignore-scripts`. `wasm: false` keeps the current publish path and the 15 minute timeout. Do not pass a bindgen version. Do not `uses:` `actions/setup-wasm`. `@v2` does not move on merge. Copy `examples/publish-npm-wasm.yml`.
+Set `wasm: true` only together with `timeout-minutes: 30` (`with:`, not a job key). That path runs `setup-wasm` in the publish job, runs `build:wasm` once, and adds `--ignore-scripts`. `wasm: false` keeps the current publish path and the 15 minute timeout. Do not pass a bindgen version. Do not `uses:` `actions/setup-wasm`. Copy `examples/publish-npm-wasm.yml`.
 
 `dist-export` names the `exports` key the wasm package/dist contracts check (default `./wasm`). A dedicated wasm package whose root export is the loader sets `dist-export: .`. `language` selects the wasm toolchain (`rust` default, or `c` for a clang-compiled `build:wasm` — `cargo-directory` is then ignored). `dry-run: true` runs install/build/wasm checks and the already-published lookup as usual, then publishes with `npm publish --dry-run` (no `--provenance`, so the OIDC token is unused — keep `id-token: write` on the caller job anyway).
 
 `artifact` (default `''`) names an upload-artifact from the same run downloaded into `working-directory` before the install/build/test/publish steps run — for binaries a single publish job cannot build, such as native modules assembled by earlier jobs. The artifact's layout must be relative to the package directory (`dist/...` lands at `<package>/dist/...`). Independently of `artifact`, every entry in package.json `files` must exist after build (globs must match at least one path): npm silently drops missing entries, and the check fails before `npm publish` — in `dry-run` too.
 
 ```yaml
-# Caller owns on:. Pin at @v2.
+# Caller owns on:. Pin at a release commit.
 # OIDC. Do not set environment, runs-on, or steps.
 # Required check-run on a tag: publish / publish.
 name: Publish
@@ -260,7 +260,7 @@ permissions:
 
 jobs:
   publish:
-    uses: qntx/workflows/.github/workflows/publish-npm.yml@v2
+    uses: qntx/workflows/.github/workflows/publish-npm.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
       id-token: write
@@ -364,7 +364,7 @@ Two Workers, same build at the monorepo root (`build-directory`), dry-run on PRs
 ```yaml
 jobs:
   sh:
-    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@v2
+    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     secrets: inherit
@@ -422,7 +422,7 @@ jobs:
 
   deploy: # the reusable workflow
     needs: plan
-    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@v2
+    uses: qntx/workflows/.github/workflows/deploy-cloudflare.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
     permissions:
       contents: read
     secrets: inherit # the production environment's CLOUDFLARE_API_TOKEN wins
@@ -539,7 +539,7 @@ jobs:
       pull-requests: write
       checks: read
       actions: read
-    uses: qntx/workflows/.github/workflows/ops-dependabot.yml@v2
+    uses: qntx/workflows/.github/workflows/ops-dependabot.yml@c463888f2634a5578e70c8924a2dd5ee983dff77 # v2.15.0
 ```
 
 Caller owns `on:`. `ops-dependabot.yml` has no cron and does not encode visibility. Do not add a checkout step on the caller job. Nested `uses:` jobs must not set `timeout-minutes`, `runs-on`, or `steps`. No `if:` on the caller job.
