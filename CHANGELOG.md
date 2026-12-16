@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ci-conformance.yml` (`CI / Conformance`): reusable organization configuration conformance check. Inputs `languages` (`rust`, `typescript`, `both`, `none`), `release-kind`, `license-policy` (`rust-dual`, `ts-mit`, `agpl-exception`, `private-unreleased`), `strictness` (`report` by default, or `enforce`) and `exceptions` (a dated YAML exceptions file in the caller), plus the shared CI inputs. Report mode writes findings to the job summary, warning annotations and the `conformance-report` artifact and passes; enforce mode fails on any finding that is not excepted. v1 checks are semantic (TOML, JSON and YAML are parsed): SHA-pinned `uses:` with version comments, Dependabot coverage per ecosystem directory, committed lockfiles, exact caller version files matching the version data, license file type, `SECURITY.md` and `AGENTS.md`, `@qntx/tsconfig`/`@qntx/oxlint`/`@qntx/oxfmt` adoption and exact TypeScript package pins, and Rust `rustfmt.toml`, `clippy.toml`, workspace lints and `deny.toml` against canonical templates.
+- `actions/conformance`: the private Bun/TypeScript checker behind `ci-conformance.yml`, with no runtime dependencies, unit tests over one conformant fixture per language and one failing fixture per check in `fixtures/conformance/`.
+- `actions/conformance/versions.json`: machine-readable exact target versions — Bun `1.4.5`, Node.js `26.15.0`, Python `3.15.2`, uv `0.13.13`, Rust `1.100.0`, fuzzing nightly `nightly-2026-11-14`, TypeScript `7.0.2`, `@qntx/tsconfig` `1.0.1`, `@qntx/oxlint` `2.0.0` and `@qntx/oxfmt` `2.0.0` (the published registry artifacts).
+- `actions/conformance/templates/rust/`: canonical `rustfmt.toml`, `clippy.toml`, `deny.toml` and workspace lint data.
+- `AGENTS.md`: repository layout, local gate commands and release flow.
+- Self-CI `conformance` job runs `ci-conformance.yml` on this repository in report mode with `.github/conformance-exceptions.yml`, which excepts only test fixtures; the `tests` job typechecks and tests the checker.
+
+### Changed
+
+- The toolchain defaults in `actions/resolve-toolchain` and the uv pins are checked against `actions/conformance/versions.json`: `actions/resolve-toolchain/test.sh` and the self-CI fuzz default assertion read their expected values from it, and `actions/conformance/versions.test.ts` asserts every `astral-sh/setup-uv` pin and `.github/nightly-toolchain` match it.
+- `SECURITY.md` names the conformance `pinned-uses` check that reports `uses:` refs without a full commit hash and version comment.
+
 ## [3.0.0] - 2026-12-15
 
 Breaking:

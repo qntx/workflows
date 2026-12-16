@@ -47,6 +47,8 @@ release, with the release version in a same-line comment (for example,
 tag `v<major>` (now `v3`) exists only as a release alias and rollback
 mechanism; consumers must not use it, because a moving tag changes
 release-permissioned workflow code without a reviewed change in the caller.
+The `pinned-uses` check in `ci-conformance.yml` reports any `uses:` that is
+not a full commit hash with a same-line version comment.
 
 ## Reporting a vulnerability
 
