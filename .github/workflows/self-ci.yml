@@ -227,6 +227,16 @@ jobs:
       license-policy: ts-mit
       exceptions: .github/conformance-exceptions.yml
 
+  conformance-fixture:
+    uses: $/.github/workflows/ci-conformance.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixtures/conformance/typescript
+      languages: typescript
+      license-policy: ts-mit
+      strictness: enforce
+
   docs:
     uses: $/.github/workflows/ci-docs.yml
     permissions:
@@ -1276,19 +1286,19 @@ jobs:
           bash fixtures/release/assert-job-log.sh \
             'e2e-deploy-cloudflare / deploy' \
             'resolve-toolchain: bun 1.4.2 from packageManager (fixtures/cloudflare-worker/package.json)' \
-            'resolve-toolchain: node 26.15.0 from default'
+            "resolve-toolchain: node $(jq -r '.toolchains.node' actions/conformance/versions.json) from default"
           bash fixtures/release/assert-job-log.sh \
             'e2e-python / ci' \
             'resolve-toolchain: python 3.13.18 from .python-version (fixtures/python/.python-version)'
           bash fixtures/release/assert-job-log.sh \
             'e2e-python-default / ci' \
-            'resolve-toolchain: python 3.15.2 from default'
+            "resolve-toolchain: python $(jq -r '.toolchains.python' actions/conformance/versions.json) from default"
           bash fixtures/release/assert-job-log.sh \
             'e2e-fuzz / plan' \
-            'resolve-toolchain: rust-fuzz nightly-2026-11-14 from .github/nightly-toolchain (.github/nightly-toolchain)'
+            "resolve-toolchain: rust-fuzz $(cat .github/nightly-toolchain) from .github/nightly-toolchain (.github/nightly-toolchain)"
           bash fixtures/release/assert-job-log.sh \
             'e2e-hermes / ci' \
-            'resolve-toolchain: bun 1.4.5 from default'
+            "resolve-toolchain: bun $(jq -r '.toolchains.bun' actions/conformance/versions.json) from default"
           bash fixtures/release/assert-job-log.sh \
             'e2e-rust / ci' \
             'cargo clippy --locked --workspace --all-targets' \
@@ -1367,6 +1377,7 @@ jobs:
         composites,
         tests,
         conformance,
+        conformance-fixture,
         docs,
         e2e-python,
         e2e-python-default,
@@ -1425,6 +1436,7 @@ jobs:
           || needs.composites.result != 'success'
           || needs.tests.result != 'success'
           || needs.conformance.result != 'success'
+          || needs.conformance-fixture.result != 'success'
           || needs.docs.result != 'success'
           || needs.e2e-python.result != 'success'
           || needs.e2e-python-default.result != 'success'

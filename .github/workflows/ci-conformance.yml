@@ -78,10 +78,24 @@ jobs:
           exceptions: ${{ inputs.exceptions }}
           output-directory: ${{ runner.temp }}/conformance
 
+      - name: Compute report artifact name
+        if: always()
+        id: report
+        shell: bash
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          slug="$(printf '%s' "$WORKING_DIRECTORY" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/-+/-/g; s/^[.-]+//; s/[.-]+$//')"
+          if [ -z "$slug" ] || [ "$slug" = '.' ]; then
+            slug='root'
+          fi
+          printf 'name=conformance-report-%s\n' "$slug" >>"$GITHUB_OUTPUT"
+
       - name: Upload conformance report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: conformance-report
+          name: ${{ steps.report.outputs.name }}
           path: ${{ runner.temp }}/conformance
           if-no-files-found: error
