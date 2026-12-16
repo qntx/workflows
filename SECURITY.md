@@ -18,7 +18,7 @@ In scope for this repository:
   token and secrets.
 - **Unpinned third-party actions.** `uses: owner/repo@<tag-or-branch>` can be
   retagged. Third-party `uses:` in this repository must be
-  `owner/repo@<40-character-sha>` with a `# vX.Y.Z` (or branch) comment.
+  `owner/repo@<40-character-sha>` with a full `# vX.Y.Z` release comment.
 - **Script injection.** Untrusted values (`inputs.*`, `github.*`, `matrix.*`)
   expanded inside `run:` bodies, `GITHUB_ENV`, or shell `eval`. Values belong
   in `env:` and `"$VAR"`; same-repository composites use `$/` with no `@ref`.
