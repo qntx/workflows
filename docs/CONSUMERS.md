@@ -35,8 +35,6 @@ Toolchain inputs and version files must match `^[A-Za-z0-9][A-Za-z0-9._+-]*$`; r
 
 `astral-sh/setup-uv` is pinned at v10 and installs the uv version recorded in `actions/conformance/versions.json`. This repository sets `enable-cache: true` or `false` explicitly. Do not use `auto`: v10 turns cache off on tag push, `release`, `pull_request_target`, and `workflow_run`.
 
-`dtolnay/rust-toolchain` is pinned to a commit with comment `# v1` because upstream publishes only that moving major tag. Dependabot may churn when `v1` moves; that is expected, and this repository covers the unavoidable annotation-shape deviation with a dated conformance exception.
-
 Check-run names are `{caller-job-id} / {callee job name or id}`. Callees do not set `jobs.<id>.name` except `release-rust.yml` `jobs.build` (`Build <target>`) and this repository's aggregator (`Self / CI`).
 
 `ci-rust`, `ci-foundry`, `publish-crates`, and `release-rust` Linux cross jobs require a Debian-like runner (`ubuntu-*`). apt / GNU `date -u -d` fail-closed on macOS/Windows.

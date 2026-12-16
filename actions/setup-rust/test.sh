@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016
 set -euo pipefail
 
 dir="$(cd "$(dirname "$0")" && pwd)"
@@ -46,8 +47,64 @@ expect_fail_msg() {
 }
 
 new_ws() {
-  ws="$(mktemp -d "$root/ws.XXXXXX")"
   wd="$(mktemp -d "$root/wd.XXXXXX")"
+}
+
+make_rustup_stub() {
+  local version="${1:-1.28.2}"
+  stub_bin="$(mktemp -d "$root/stub.XXXXXX")"
+  rustup_log="$(mktemp "$root/rustup-log.XXXXXX")"
+  rustup_pwd_log="$(mktemp "$root/rustup-pwd.XXXXXX")"
+  cat >"$stub_bin/rustup" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$rustup_log"
+printf '%s\n' "\$PWD" >>"$rustup_pwd_log"
+if [ "\${1:-}" = "--version" ]; then
+  printf 'rustup $version (stub)\n'
+fi
+if [ "\${RUSTUP_STUB_FAIL_DEFAULT:-0}" = "1" ] && [ "\${1:-}" = "default" ]; then
+  exit 42
+fi
+exit 0
+EOF
+  chmod +x "$stub_bin/rustup"
+  cat >"$stub_bin/rustc" <<'EOF'
+#!/usr/bin/env bash
+echo 'rustc 1.94.0 (stub)'
+EOF
+  chmod +x "$stub_bin/rustc"
+  stub_path="$stub_bin:$PATH"
+}
+
+install_input() {
+  IMODE="$1"
+  ITOOLCHAIN="${2-}"
+  ICOMPONENTS="${3-}"
+  ITARGETS="${4-}"
+  IFAIL_DEFAULT=0
+}
+
+run_install() {
+  env PATH="$stub_path" \
+    MODE="${IMODE:-stable}" \
+    TOOLCHAIN="${ITOOLCHAIN-}" \
+    WORK_DIR="$wd" \
+    COMPONENTS="${ICOMPONENTS-}" \
+    TARGETS="${ITARGETS-}" \
+    GITHUB_ENV="${IENVFILE-}" \
+    RUSTUP_STUB_FAIL_DEFAULT="${IFAIL_DEFAULT:-0}" \
+    bash "$dir/install.sh"
+}
+
+expect_log() {
+  local label="$1" want="$2" file="$3" got
+  got="$(cat "$file")"
+  if [ "$got" = "$want" ]; then
+    echo "ok ${label}"
+  else
+    echo "FAIL ${label}: got '${got}' want '${want}'"
+    fail=1
+  fi
 }
 
 plan() {
@@ -113,13 +170,142 @@ expect_out 'file above workspace ignored' 'stable' env -u GITHUB_OUTPUT WORK_DIR
 rm -f "$root/rust-toolchain.toml"
 new_ws
 
+# install.sh uses a stub rustup so the exact argv is hermetic and visible.
+make_rustup_stub
+envfile="$(mktemp "$root/env.XXXXXX")"
+install_input explicit 1.94 'rustfmt, clippy' 'wasm32-unknown-unknown'
+IENVFILE="$envfile"
+if run_install >/dev/null; then
+  expect_log 'explicit install argv' $'toolchain install 1.94 --profile minimal --no-self-update --component rustfmt --component clippy --target wasm32-unknown-unknown
+default 1.94' "$rustup_log"
+else
+  echo 'FAIL explicit install (expected ok)'
+  fail=1
+fi
+
+make_rustup_stub
+install_input stable
+IENVFILE="$envfile"
+if run_install >/dev/null; then
+  expect_log 'stable install argv' $'toolchain install stable --profile minimal --no-self-update
+default stable' "$rustup_log"
+else
+  echo 'FAIL stable install (expected ok)'
+  fail=1
+fi
+
+make_rustup_stub
+install_input explicit nightly rustfmt
+IENVFILE="$envfile"
+if run_install >/dev/null; then
+  expect_log 'nightly component allows downgrade' $'toolchain install nightly --profile minimal --no-self-update --component rustfmt --allow-downgrade
+default nightly' "$rustup_log"
+else
+  echo 'FAIL nightly install (expected ok)'
+  fail=1
+fi
+
+make_rustup_stub
+install_input file '' 'rustfmt, clippy' 'wasm32-unknown-unknown'
+IENVFILE="$envfile"
+if run_install >/dev/null; then
+  expect_log 'file install argv' $'--version
+toolchain install
+component add rustfmt clippy
+target add wasm32-unknown-unknown' "$rustup_log"
+  install_cwd="$(sed -n '2p' "$rustup_pwd_log")"
+  if [ "$(realpath "$install_cwd")" = "$(realpath "$wd")" ]; then
+    echo 'ok file install runs in work dir'
+  else
+    echo "FAIL file install cwd: got '${install_cwd}' want '${wd}'"
+    fail=1
+  fi
+else
+  echo 'FAIL file install (expected ok)'
+  fail=1
+fi
+
+make_rustup_stub 1.27.1
+install_input file
+IENVFILE="$envfile"
+expect_fail_msg 'file rustup 1.27 fails' 'needs >= 1.28' run_install
+
+make_rustup_stub
+install_input bogus
+IENVFILE="$envfile"
+expect_fail_msg 'bad mode fails' 'unknown install mode' run_install
+
+make_rustup_stub
+install_input explicit '1.94;rm'
+IENVFILE="$envfile"
+expect_fail_msg 'explicit charset failure' 'explicit toolchain charset' run_install
+
 # install.sh charset gates reject metacharacters before rustup runs.
-expect_fail_msg 'components charset ;' 'components charset' env -u GITHUB_OUTPUT WORK_DIR="$wd" COMPONENTS='rustfmt;rm' bash "$dir/install.sh"
-expect_fail_msg 'components charset @' 'components charset' env -u GITHUB_OUTPUT WORK_DIR="$wd" COMPONENTS='rustfmt@x' bash "$dir/install.sh"
-expect_fail_msg 'components charset [' 'components charset' env -u GITHUB_OUTPUT WORK_DIR="$wd" COMPONENTS='rust[fmt' bash "$dir/install.sh"
-expect_fail_msg 'targets charset ;' 'targets charset' env -u GITHUB_OUTPUT WORK_DIR="$wd" TARGETS='wasm32;rm' bash "$dir/install.sh"
-expect_fail_msg 'targets charset @' 'targets charset' env -u GITHUB_OUTPUT WORK_DIR="$wd" TARGETS='wasm32@x' bash "$dir/install.sh"
-expect_fail_msg 'targets charset [' 'targets charset' env -u GITHUB_OUTPUT WORK_DIR="$wd" TARGETS='wasm32[x' bash "$dir/install.sh"
+make_rustup_stub
+install_input stable '' 'rustfmt;rm'
+expect_fail_msg 'components charset ;' 'components charset' run_install
+install_input stable '' 'rustfmt@x'
+expect_fail_msg 'components charset @' 'components charset' run_install
+install_input stable '' 'rust[fmt'
+expect_fail_msg 'components charset [' 'components charset' run_install
+install_input stable '' '' 'wasm32;rm'
+expect_fail_msg 'targets charset ;' 'targets charset' run_install
+install_input stable '' '' 'wasm32@x'
+expect_fail_msg 'targets charset @' 'targets charset' run_install
+install_input stable '' '' 'wasm32[x'
+expect_fail_msg 'targets charset [' 'targets charset' run_install
+
+expect_fail_msg 'missing rustup fails' 'rustup is required' env PATH='/usr/bin:/bin' MODE=stable TOOLCHAIN='' WORK_DIR="$wd" COMPONENTS='' TARGETS='' GITHUB_ENV='' bash "$dir/install.sh"
+
+make_rustup_stub
+install_input stable
+envfile_unset="$(mktemp "$root/envunset.XXXXXX")"
+IENVFILE="$envfile_unset"
+if run_install >/dev/null && [ "$(cat "$envfile_unset")" = $'CARGO_INCREMENTAL=0
+CARGO_TERM_COLOR=always' ]; then
+  echo 'ok cargo env defaults written when unset'
+else
+  echo "FAIL cargo env defaults: $(cat "$envfile_unset")"
+  fail=1
+fi
+
+install_input stable
+envfile_set="$(mktemp "$root/envset.XXXXXX")"
+IENVFILE="$envfile_set"
+export CARGO_INCREMENTAL=1 CARGO_TERM_COLOR=never
+if run_install >/dev/null; then
+  env_rc=0
+else
+  env_rc=1
+fi
+unset CARGO_INCREMENTAL CARGO_TERM_COLOR
+if [ "$env_rc" -eq 0 ] && [ ! -s "$envfile_set" ]; then
+  echo 'ok cargo env defaults not overwritten'
+else
+  echo "FAIL cargo env overwrite: $(cat "$envfile_set")"
+  fail=1
+fi
+
+make_rustup_stub
+install_input stable
+IFAIL_DEFAULT=1
+IENVFILE="$envfile"
+set +e
+default_out="$(run_install 2>&1)"
+default_rc=$?
+set -e
+if [ "$default_rc" -eq 0 ]; then
+  case "$default_out" in
+    *'::warning::setup-rust: rustup default stable failed'*) echo 'ok rustup default failure only warns' ;;
+    *)
+      echo "FAIL rustup default warning missing: ${default_out}"
+      fail=1
+      ;;
+  esac
+else
+  echo "FAIL rustup default failure exited ${default_rc}: ${default_out}"
+  fail=1
+fi
 
 # Jail: reuse the setup-wasm contract at a smaller surface.
 ws_root="$(mktemp -d "$root/wsroot.XXXXXX")"
@@ -158,14 +344,16 @@ else
 fi
 
 action="$dir/action.yml"
-# Pin shape only: the SHAs themselves belong to Dependabot and pinact.
-if [ "$(grep -cE 'uses: dtolnay/rust-toolchain@[0-9a-f]{40} # v1$' "$action")" -eq 2 ] &&
-  [ "$(grep -cE 'uses: Swatinem/rust-cache@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' "$action")" -eq 1 ] &&
-  grep -F 'toolchain: ${{ inputs.rust-version }}' "$action" >/dev/null &&
-  grep -F 'toolchain: stable' "$action" >/dev/null &&
+uses_count="$(grep -cE '^[[:space:]]+- uses:' "$action" || true)"
+# Swatinem is the only remaining external action; pin shape belongs to Dependabot and pinact.
+if [ "$uses_count" -eq 1 ] &&
+  grep -E '^[[:space:]]+- uses: Swatinem/rust-cache@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$' "$action" >/dev/null &&
+  grep -F 'MODE: ${{ steps.plan.outputs.mode }}' "$action" >/dev/null &&
+  grep -F 'TOOLCHAIN: ${{ inputs.rust-version }}' "$action" >/dev/null &&
+  grep -F 'WORK_DIR: ${{ steps.workdir.outputs.path }}' "$action" >/dev/null &&
+  grep -F 'COMPONENTS: ${{ inputs.components }}' "$action" >/dev/null &&
+  grep -F 'TARGETS: ${{ inputs.targets }}' "$action" >/dev/null &&
   grep -F "if: steps.plan.outputs.mode == 'explicit'" "$action" >/dev/null &&
-  grep -F "if: steps.plan.outputs.mode == 'file'" "$action" >/dev/null &&
-  grep -F "if: steps.plan.outputs.mode == 'stable'" "$action" >/dev/null &&
   grep -F 'RUSTUP_TOOLCHAIN' "$action" >/dev/null &&
   grep -F 'rustup show active-toolchain' "$action" >/dev/null &&
   grep -F 'bash "$GITHUB_ACTION_PATH/plan.sh"' "$action" >/dev/null &&

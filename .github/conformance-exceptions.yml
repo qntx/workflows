@@ -1,5 +1,5 @@
 # Owner-approved exceptions for `ci-conformance.yml` on this repository.
-# Entries are narrow, dated and visible; most cover deliberate test material, while the pinned-uses entry records the lack of a semver tag upstream.
+# Only deliberate test material is excepted; real repository gaps stay visible.
 exceptions:
   - check: dependabot
     path: fixtures/**
@@ -20,8 +20,4 @@ exceptions:
   - check: lockfiles
     path: fixtures/conformance/fail/lockfiles/bun.lockb
     reason: The lockfiles failing fixture must contain a binary bun.lockb.
-    expires: 2027-06-14
-  - check: pinned-uses
-    path: actions/setup-rust/action.yml
-    reason: dtolnay/rust-toolchain publishes only the moving v1 tag, so a full vX.Y.Z comment cannot be verified accurately; the two uses remain commit-pinned and pinact-verified.
     expires: 2027-06-14

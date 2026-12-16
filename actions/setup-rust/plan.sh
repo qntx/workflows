@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print the install mode: explicit | file | stable.
-# RUST_VERSION non-empty -> explicit (dtolnay plus RUSTUP_TOOLCHAIN export)
+# RUST_VERSION non-empty -> explicit (direct rustup plus RUSTUP_TOOLCHAIN export)
 # else walk WORK_DIR up to GITHUB_WORKSPACE for rust-toolchain(.toml) -> file
 # else -> stable. The upward walk mirrors rustup's own discovery.
 set -euo pipefail
@@ -20,9 +20,9 @@ if [ -n "$rv" ]; then
   case "$rv" in
     *[!A-Za-z0-9._+-]*) die 'rust-version charset' ;;
   esac
-  mode=explicit
+  outcome=explicit
 else
-  mode=stable
+  outcome=stable
   stop="${GITHUB_WORKSPACE:-/}"
   search="$dir"
   if command -v realpath >/dev/null 2>&1; then
@@ -31,7 +31,7 @@ else
   fi
   while :; do
     if [ -f "$search/rust-toolchain.toml" ] || [ -f "$search/rust-toolchain" ]; then
-      mode=file
+      outcome='file'
       break
     fi
     if [ "$search" = "$stop" ] || [ "$search" = / ]; then
@@ -41,7 +41,7 @@ else
   done
 fi
 
-printf '%s\n' "$mode"
+printf '%s\n' "$outcome"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'mode=%s\n' "$mode" >>"$GITHUB_OUTPUT"
+  printf 'mode=%s\n' "$outcome" >>"$GITHUB_OUTPUT"
 fi

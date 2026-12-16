@@ -84,7 +84,7 @@ on:
         type: string
         default: './wasm'
       targets:
-        description: 'Full rustup --target list passed to the pinned dtolnay action. Not merged with rust-toolchain.toml. Ignored when language is c.'
+        description: 'Full rustup --target list passed to setup-rust. Not merged with rust-toolchain.toml. Ignored when language is c.'
         required: false
         type: string
         default: 'wasm32-unknown-unknown'
