@@ -167,7 +167,7 @@ jobs:
           PATH_OUT: ${{ steps.fuzz-default.outputs.path }}
         run: |
           set -euo pipefail
-          [ "$VERSION" = nightly-2026-11-14 ]
+          [ "$VERSION" = "$(jq -r '.toolchains["rust-nightly"]' actions/conformance/versions.json)" ]
           [ "$SOURCE" = default ]
           [ -z "$PATH_OUT" ]
       - name: Restore the repository fuzz pin
@@ -210,6 +210,22 @@ jobs:
           bun install --frozen-lockfile
           bun run typecheck
           bun test
+      - name: Install and test conformance
+        working-directory: actions/conformance
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+
+  conformance:
+    uses: $/.github/workflows/ci-conformance.yml
+    permissions:
+      contents: read
+    with:
+      languages: none
+      license-policy: ts-mit
+      exceptions: .github/conformance-exceptions.yml
 
   docs:
     uses: $/.github/workflows/ci-docs.yml
@@ -1350,6 +1366,7 @@ jobs:
         format,
         composites,
         tests,
+        conformance,
         docs,
         e2e-python,
         e2e-python-default,
@@ -1407,6 +1424,7 @@ jobs:
           || needs.format.result != 'success'
           || needs.composites.result != 'success'
           || needs.tests.result != 'success'
+          || needs.conformance.result != 'success'
           || needs.docs.result != 'success'
           || needs.e2e-python.result != 'success'
           || needs.e2e-python-default.result != 'success'
