@@ -1,5 +1,5 @@
 import type { CheckContext, Finding } from '../types';
-import { finding } from './util';
+import { finding, symlinkedConfig } from './util';
 
 function identify(text: string): 'mit' | 'apache' | 'agpl' | 'unknown' {
   if (text.includes('Permission is hereby granted, free of charge')) {
@@ -22,6 +22,10 @@ function requireLicense(
   path: string,
   expected: 'mit' | 'apache' | 'agpl',
 ): Finding | null {
+  const symlinked = symlinkedConfig(ctx, path, 'license');
+  if (symlinked !== null) {
+    return symlinked;
+  }
   const text = ctx.repo.read(path);
   const name = { mit: 'MIT', apache: 'Apache-2.0', agpl: 'AGPL-3.0' }[expected];
   if (text === null) {

@@ -1,23 +1,27 @@
 # Owner-approved exceptions for `ci-conformance.yml` on this repository.
-# Only deliberate test material is excepted; real repository gaps stay visible.
+# Entries are narrow, dated and visible; most cover deliberate test material, while the pinned-uses entry records the lack of a semver tag upstream.
 exceptions:
   - check: dependabot
     path: fixtures/**
     reason: Self-CI fixtures are test inputs, not shipped packages; Dependabot updates would rewrite the exact versions that the e2e and conformance assertions depend on.
-    expires: 2027-06-30
+    expires: 2027-06-14
   - check: dependabot
     path: actions/*/fixtures/**
     reason: Composite unit-test fixtures are test inputs, not shipped packages.
-    expires: 2027-06-30
+    expires: 2027-06-14
   - check: version-files
     path: fixtures/**
     reason: Self-CI fixtures pin non-default toolchains on purpose so the resolver e2e jobs prove that a caller version file wins over the default, and the conformance version-files fixture must fail.
-    expires: 2027-06-30
+    expires: 2027-06-14
   - check: version-files
     path: actions/*/fixtures/**
     reason: The setup-wasm fixture pins its own Bun to exercise devEngines.packageManager parsing.
-    expires: 2027-06-30
+    expires: 2027-06-14
   - check: lockfiles
     path: fixtures/conformance/fail/lockfiles/bun.lockb
     reason: The lockfiles failing fixture must contain a binary bun.lockb.
-    expires: 2027-06-30
+    expires: 2027-06-14
+  - check: pinned-uses
+    path: actions/setup-rust/action.yml
+    reason: dtolnay/rust-toolchain publishes only the moving v1 tag, so a full vX.Y.Z comment cannot be verified accurately; the two uses remain commit-pinned and pinact-verified.
+    expires: 2027-06-14

@@ -2,6 +2,7 @@ import { isRecord, type CheckContext, type Finding } from '../types';
 import {
   finding,
   globMatch,
+  symlinkedConfig,
   normalizeDependabotPattern,
   normalizedDirectory,
 } from './util';
@@ -92,10 +93,17 @@ export function checkDependabot(ctx: CheckContext): Finding[] {
       ),
     ];
   }
+  const symlinked = symlinkedConfig(ctx, path, 'dependabot');
+  if (symlinked !== null) {
+    return [symlinked];
+  }
   const text = ctx.repo.read(path);
+  if (text === null) {
+    return [finding('dependabot', path, 'required file is missing')];
+  }
   let parsed: unknown;
   try {
-    parsed = Bun.YAML.parse(text ?? '');
+    parsed = Bun.YAML.parse(text);
   } catch (error) {
     return [
       finding(

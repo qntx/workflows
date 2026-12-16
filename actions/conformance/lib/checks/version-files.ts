@@ -1,5 +1,5 @@
 import { isRecord, type CheckContext, type Finding } from '../types';
-import { finding } from './util';
+import { finding, symlinkedConfig } from './util';
 
 const EXACT = /^\d+\.\d+\.\d+$/;
 
@@ -54,12 +54,29 @@ export function checkVersionFiles(ctx: CheckContext): Finding[] {
   const expected = ctx.versions.toolchains;
   for (const path of ctx.repo.trackedFiles()) {
     const base = path.slice(path.lastIndexOf('/') + 1);
+    const symlinked = symlinkedConfig(ctx, path, 'version-files');
+    if (
+      symlinked !== null &&
+      (base === '.bun-version' ||
+        base === '.node-version' ||
+        base === '.python-version' ||
+        base === 'rust-toolchain' ||
+        base === 'rust-toolchain.toml' ||
+        base === 'package.json' ||
+        path === '.github/nightly-toolchain')
+    ) {
+      findings.push(symlinked);
+      continue;
+    }
     if (
       base === '.bun-version' ||
       base === '.node-version' ||
       base === '.python-version'
     ) {
-      const text = ctx.repo.read(path) ?? '';
+      const text = ctx.repo.read(path);
+      if (text === null) {
+        continue;
+      }
       const found = firstToken(text);
       const wanted =
         base === '.bun-version'
@@ -73,7 +90,11 @@ export function checkVersionFiles(ctx: CheckContext): Finding[] {
       }
     }
     if (path === '.github/nightly-toolchain') {
-      const found = firstToken(ctx.repo.read(path) ?? '');
+      const nightlyText = ctx.repo.read(path);
+      if (nightlyText === null) {
+        continue;
+      }
+      const found = firstToken(nightlyText);
       if (found !== expected['rust-nightly']) {
         findings.push(
           finding(
@@ -94,7 +115,10 @@ export function checkVersionFiles(ctx: CheckContext): Finding[] {
       );
     }
     if (base === 'rust-toolchain.toml') {
-      const text = ctx.repo.read(path) ?? '';
+      const text = ctx.repo.read(path);
+      if (text === null) {
+        continue;
+      }
       try {
         const parsed = Bun.TOML.parse(text);
         const toolchain =

@@ -13,6 +13,36 @@ export function finding(
   return { check, path, message };
 }
 
+export function symlinkedConfig(
+  ctx: CheckContext,
+  path: string,
+  check: CheckId,
+): Finding | null {
+  return ctx.repo.isSymlink(path)
+    ? finding(
+        check,
+        path,
+        'is a symlink; configuration is not read through symlinks',
+      )
+    : null;
+}
+
+function readConfig(
+  ctx: CheckContext,
+  path: string,
+  check: CheckId,
+): { text?: string; error?: Finding } {
+  const symlinked = symlinkedConfig(ctx, path, check);
+  if (symlinked !== null) {
+    return { error: symlinked };
+  }
+  const text = ctx.repo.read(path);
+  if (text === null) {
+    return { error: finding(check, path, 'required file is missing') };
+  }
+  return { text };
+}
+
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) {
     return true;
@@ -65,12 +95,12 @@ export function parseTomlFile(
   path: string,
   check: CheckId,
 ): { value?: unknown; error?: Finding } {
-  const text = ctx.repo.read(path);
-  if (text === null) {
-    return { error: finding(check, path, 'required file is missing') };
+  const input = readConfig(ctx, path, check);
+  if (input.error !== undefined) {
+    return { error: input.error };
   }
   try {
-    return { value: Bun.TOML.parse(text) };
+    return { value: Bun.TOML.parse(input.text ?? '') };
   } catch (error) {
     return {
       error: finding(
@@ -87,12 +117,12 @@ export function parseJsoncFile(
   path: string,
   check: CheckId,
 ): { value?: unknown; error?: Finding } {
-  const text = ctx.repo.read(path);
-  if (text === null) {
-    return { error: finding(check, path, 'required file is missing') };
+  const input = readConfig(ctx, path, check);
+  if (input.error !== undefined) {
+    return { error: input.error };
   }
   try {
-    return { value: Bun.JSONC.parse(text) };
+    return { value: Bun.JSONC.parse(input.text ?? '') };
   } catch (error) {
     return {
       error: finding(

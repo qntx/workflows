@@ -1,4 +1,10 @@
 {
   "base": "typescript",
-  "untrack": ["bun.lockb"]
+  "untrack": ["bun.lockb"],
+  "expect": [
+    {
+      "path": "bun.lockb",
+      "message": "exists but is not committed"
+    }
+  ]
 }

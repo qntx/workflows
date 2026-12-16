@@ -1,3 +1,9 @@
 {
-  "base": "typescript"
+  "base": "typescript",
+  "expect": [
+    {
+      "path": "tsconfig.json",
+      "message": "extends chain must include @qntx/tsconfig/configs/strictest.json exactly once"
+    }
+  ]
 }

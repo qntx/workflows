@@ -5,6 +5,7 @@ export const CHECK_IDS = [
   'version-files',
   'license',
   'required-files',
+  'symlinks',
   'tsconfig',
   'oxc-presets',
   'typescript-packages',
@@ -75,12 +76,14 @@ export interface Repository {
   root: string;
   tracked: Set<string>;
   files: Set<string>;
+  symlinks: Set<string>;
   isGit: boolean;
   read(path: string): string | null;
   readBuffer(path: string): Buffer | null;
   trackedFiles(): string[];
   hasTracked(path: string): boolean;
-  hasFile(path: string): boolean;
+  isSymlink(path: string): boolean;
+  isExternalSymlink(path: string): boolean;
 }
 
 export interface CheckContext {
@@ -95,12 +98,22 @@ export interface CheckContext {
   licensePolicy: LicensePolicy;
 }
 
+export interface AppliedException {
+  entry: number;
+  check: CheckId;
+  path: string;
+  reason: string;
+  expires: string;
+  matched: number;
+}
+
 export interface ConformanceResult {
   options: ConformanceOptions;
   versions: Versions;
   results: CheckResult[];
   findings: Finding[];
   excepted: ExceptedFinding[];
+  appliedExceptions: AppliedException[];
   markdown: string;
   json: string;
   annotations: string[];

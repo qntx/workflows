@@ -1,15 +1,16 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  existsSync,
+  lstatSync,
   readdirSync,
   readFileSync,
-  statSync,
   realpathSync,
+  statSync,
 } from 'node:fs';
 import path from 'node:path';
 import type { Repository } from './types';
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'target', 'dist']);
+const LS_FILES_MAX_BUFFER = 1024 * 1024 * 1024;
 
 export function posixPath(value: string): string {
   return value.split(path.sep).join('/');
@@ -45,21 +46,85 @@ function walk(root: string): Set<string> {
   return out;
 }
 
+function regularFilePath(root: string, file: string): string | null {
+  if (path.isAbsolute(file)) {
+    return null;
+  }
+  const normalized = normalizeRepoPath(file);
+  const parts = normalized.split('/');
+  if (
+    normalized === '' ||
+    parts.some((part) => part === '' || part === '.' || part === '..')
+  ) {
+    return null;
+  }
+  let current = root;
+  let stat;
+  for (const part of parts) {
+    current = path.join(current, part);
+    try {
+      stat = lstatSync(current);
+    } catch {
+      return null;
+    }
+    if (stat.isSymbolicLink()) {
+      return null;
+    }
+  }
+  return stat !== undefined && stat.isFile() ? current : null;
+}
+
+function targetOutside(root: string, file: string): boolean {
+  try {
+    return !isInside(root, realpathSync(path.join(root, file)));
+  } catch {
+    return true;
+  }
+}
+
+function gitWorkTree(root: string): boolean {
+  const result = spawnSync(
+    'git',
+    ['-C', root, 'rev-parse', '--is-inside-work-tree'],
+    { encoding: 'utf8' },
+  );
+  if (result.error !== undefined) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    if ((result.stderr ?? '').includes('not a git repository')) {
+      return false;
+    }
+    throw new Error(
+      `git rev-parse failed: ${(result.stderr ?? '').trim() || `exit ${result.status}`}`,
+    );
+  }
+  const answer = (result.stdout ?? '').trim();
+  if (answer === 'true') {
+    return true;
+  }
+  if (answer === 'false') {
+    return false;
+  }
+  throw new Error(`unexpected git rev-parse output: ${answer}`);
+}
+
 export function inventory(rootInput: string): Repository {
   const root = realpathSync(rootInput);
   const files = walk(root);
-  let tracked = new Set<string>();
-  let isGit = false;
-  try {
+  let tracked: Set<string>;
+  const isGit = gitWorkTree(root);
+  if (isGit) {
+    tracked = new Set<string>();
     const output = execFileSync(
       'git',
       ['-C', root, 'ls-files', '-z', '--cached'],
       {
         encoding: 'buffer',
-        stdio: ['ignore', 'pipe', 'ignore'],
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: LS_FILES_MAX_BUFFER,
       },
     );
-    isGit = true;
     for (const part of output.toString('utf8').split('\0')) {
       if (part.length === 0) {
         continue;
@@ -69,17 +134,37 @@ export function inventory(rootInput: string): Repository {
         tracked.add(normalized);
       }
     }
-  } catch {
+  } else {
     tracked = new Set(files);
+  }
+
+  const symlinks = new Set<string>();
+  const externalSymlinks = new Set<string>();
+  for (const file of isGit ? tracked : files) {
+    try {
+      if (!lstatSync(path.join(root, file)).isSymbolicLink()) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    symlinks.add(file);
+    if (targetOutside(root, file)) {
+      externalSymlinks.add(file);
+    }
   }
 
   return {
     root,
     tracked,
     files,
+    symlinks,
     isGit,
     read(file) {
-      const full = path.join(root, file);
+      const full = regularFilePath(root, file);
+      if (full === null) {
+        return null;
+      }
       try {
         return readFileSync(full, 'utf8');
       } catch {
@@ -87,7 +172,10 @@ export function inventory(rootInput: string): Repository {
       }
     },
     readBuffer(file) {
-      const full = path.join(root, file);
+      const full = regularFilePath(root, file);
+      if (full === null) {
+        return null;
+      }
       try {
         return readFileSync(full);
       } catch {
@@ -100,10 +188,11 @@ export function inventory(rootInput: string): Repository {
     hasTracked(file) {
       return tracked.has(normalizeRepoPath(file));
     },
-    hasFile(file) {
-      return (
-        files.has(normalizeRepoPath(file)) || existsSync(path.join(root, file))
-      );
+    isSymlink(file) {
+      return symlinks.has(normalizeRepoPath(file));
+    },
+    isExternalSymlink(file) {
+      return externalSymlinks.has(normalizeRepoPath(file));
     },
   };
 }

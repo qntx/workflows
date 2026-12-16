@@ -15,6 +15,7 @@ import { checkLockfiles } from './checks/lockfiles';
 import { checkVersionFiles } from './checks/version-files';
 import { checkLicense } from './checks/license';
 import { checkRequiredFiles } from './checks/required-files';
+import { checkSymlinks } from './checks/symlinks';
 import { checkTsconfig } from './checks/tsconfig';
 import { checkOxcPresets } from './checks/oxc-presets';
 import { checkTypeScriptPackages } from './checks/typescript-packages';
@@ -23,7 +24,12 @@ import { checkClippy } from './checks/clippy';
 import { checkWorkspaceLints } from './checks/workspace-lints';
 import { checkCargoDeny } from './checks/cargo-deny';
 import { applyExceptions } from './exceptions';
-import { annotation, buildJson, buildMarkdown } from './report';
+import {
+  annotation,
+  buildJson,
+  buildMarkdown,
+  noticeAnnotation,
+} from './report';
 
 const CHECKS: Record<
   Exclude<CheckId, 'exceptions'>,
@@ -35,6 +41,7 @@ const CHECKS: Record<
   'version-files': checkVersionFiles,
   license: checkLicense,
   'required-files': checkRequiredFiles,
+  symlinks: checkSymlinks,
   tsconfig: checkTsconfig,
   'oxc-presets': checkOxcPresets,
   'typescript-packages': checkTypeScriptPackages,
@@ -77,7 +84,7 @@ export function runConformance(options: ConformanceOptions): ConformanceResult {
     } catch (error) {
       rawFindings.push({
         check,
-        path: check,
+        path: '',
         message: `internal check error: ${error instanceof Error ? error.message : String(error)}`,
       });
     }
@@ -112,12 +119,29 @@ export function runConformance(options: ConformanceOptions): ConformanceResult {
     results,
     findings,
     excepted,
+    appliedExceptions: applied.appliedExceptions,
     notGit: !repo.isGit,
   });
-  const json = buildJson({ options: effectiveOptions, versions, results });
+  const json = buildJson({
+    options: effectiveOptions,
+    versions,
+    results,
+    appliedExceptions: applied.appliedExceptions,
+  });
   const annotations = findings.map((item) =>
     annotation(item, options.strictness),
   );
+  if (options.exceptions !== undefined && options.exceptions !== '') {
+    for (const entry of applied.appliedExceptions) {
+      annotations.push(
+        noticeAnnotation(
+          options.exceptions,
+          'conformance/exceptions',
+          `entry ${entry.entry} excepts ${entry.matched} ${entry.check} finding(s) under ${entry.path} until ${entry.expires}: ${entry.reason}`,
+        ),
+      );
+    }
+  }
   const exitCode =
     options.strictness === 'enforce' && findings.length > 0 ? 1 : 0;
   return {
@@ -126,6 +150,7 @@ export function runConformance(options: ConformanceOptions): ConformanceResult {
     results,
     findings,
     excepted,
+    appliedExceptions: applied.appliedExceptions,
     markdown,
     json,
     annotations,

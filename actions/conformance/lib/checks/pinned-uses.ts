@@ -1,7 +1,6 @@
 import { isRecord, type CheckContext, type Finding } from '../types';
-import { finding } from './util';
+import { finding, symlinkedConfig } from './util';
 
-const VERSION_COMMENT = /^v?\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$/;
 const FULL_VERSION = /^v\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/;
 const SHA_PIN =
   /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.\/-]+)?@[0-9a-f]{40}$/;
@@ -133,14 +132,7 @@ function validateOccurrence(
       `uses ${value} at ${location} is missing a same-line version comment`,
     );
   }
-  if (!VERSION_COMMENT.test(token)) {
-    return finding(
-      'pinned-uses',
-      path,
-      `uses ${value} at ${location} has a non-version comment token ${token}`,
-    );
-  }
-  if (value.startsWith('qntx/') && !FULL_VERSION.test(token)) {
+  if (!FULL_VERSION.test(token)) {
     return finding(
       'pinned-uses',
       path,
@@ -160,6 +152,11 @@ export function checkPinnedUses(ctx: CheckContext): Finding[] {
     );
   const findings: Finding[] = [];
   for (const path of workflowFiles) {
+    const symlinked = symlinkedConfig(ctx, path, 'pinned-uses');
+    if (symlinked !== null) {
+      findings.push(symlinked);
+      continue;
+    }
     const text = ctx.repo.read(path);
     if (text === null) {
       continue;

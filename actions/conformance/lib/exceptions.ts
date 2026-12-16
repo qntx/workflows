@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import {
   CHECK_IDS,
   isRecord,
+  type AppliedException,
   type CheckId,
   type ExceptedFinding,
   type Finding,
@@ -33,6 +32,12 @@ export function validDate(value: string): boolean {
   );
 }
 
+function dateAfter(value: string, days: number): string {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 function matches(pattern: string, value: string): boolean {
   try {
     return new (
@@ -46,6 +51,18 @@ function matches(pattern: string, value: string): boolean {
   }
 }
 
+function narrowPath(glob: string): boolean {
+  if (
+    glob.startsWith('/') ||
+    /^[A-Za-z]:[\\/]/.test(glob) ||
+    glob.split('/').includes('..') ||
+    /[\[\]{}!\\]/.test(glob)
+  ) {
+    return false;
+  }
+  return /[^*?/]/.test(glob);
+}
+
 export function applyExceptions(
   repo: Repository,
   exceptionsPath: string | undefined,
@@ -55,22 +72,34 @@ export function applyExceptions(
   findings: Finding[];
   excepted: ExceptedFinding[];
   exceptionFindings: Finding[];
+  appliedExceptions: AppliedException[];
 } {
+  const none = {
+    findings: rawFindings,
+    excepted: [],
+    exceptionFindings: [],
+    appliedExceptions: [],
+  };
   if (exceptionsPath === undefined || exceptionsPath === '') {
-    return { findings: rawFindings, excepted: [], exceptionFindings: [] };
+    return none;
   }
   const displayPath = exceptionsPath;
-  const fullPath = path.join(repo.root, exceptionsPath);
-  let content: string | null;
-  try {
-    content = readFileSync(fullPath, 'utf8');
-  } catch {
-    content = null;
+  if (repo.isSymlink(displayPath)) {
+    return {
+      ...none,
+      exceptionFindings: [
+        finding(
+          'exceptions',
+          displayPath,
+          'exceptions file is a symlink; not read',
+        ),
+      ],
+    };
   }
+  const content = repo.read(displayPath);
   if (content === null) {
     return {
-      findings: rawFindings,
-      excepted: [],
+      ...none,
       exceptionFindings: [
         finding('exceptions', displayPath, 'exceptions file is missing'),
       ],
@@ -82,8 +111,7 @@ export function applyExceptions(
     parsed = Bun.YAML.parse(content);
   } catch (error) {
     return {
-      findings: rawFindings,
-      excepted: [],
+      ...none,
       exceptionFindings: [
         finding(
           'exceptions',
@@ -95,8 +123,7 @@ export function applyExceptions(
   }
   if (!isRecord(parsed) || !Array.isArray(parsed.exceptions)) {
     return {
-      findings: rawFindings,
-      excepted: [],
+      ...none,
       exceptionFindings: [
         finding(
           'exceptions',
@@ -135,16 +162,28 @@ export function applyExceptions(
     const glob = entry.path as string;
     const reason = entry.reason as string;
     const expires = entry.expires as string;
-    let structurallyValid = true;
+    let valid = true;
     if (!KNOWN.has(check)) {
       exceptionFindings.push(
         finding(
           'exceptions',
           displayPath,
-          `${label} uses unknown check id ${check}`,
+          check === 'exceptions'
+            ? `${label} must not use the exceptions check`
+            : `${label} uses unknown check id ${check}`,
         ),
       );
-      structurallyValid = false;
+      valid = false;
+    }
+    if (!narrowPath(glob)) {
+      exceptionFindings.push(
+        finding(
+          'exceptions',
+          displayPath,
+          `${label} path must name a concrete path or narrow glob, not ${glob}`,
+        ),
+      );
+      valid = false;
     }
     if (!validDate(expires)) {
       exceptionFindings.push(
@@ -154,9 +193,9 @@ export function applyExceptions(
           `${label} has invalid expires date ${expires}`,
         ),
       );
-      structurallyValid = false;
+      valid = false;
     }
-    if (!structurallyValid) {
+    if (!valid) {
       continue;
     }
     if (expires < today) {
@@ -165,6 +204,17 @@ export function applyExceptions(
           'exceptions',
           displayPath,
           `${label} expired on ${expires}; remove or renew it`,
+        ),
+      );
+      continue;
+    }
+    const maximum = dateAfter(today, 180);
+    if (expires > maximum) {
+      exceptionFindings.push(
+        finding(
+          'exceptions',
+          displayPath,
+          `${label} expires ${expires}, more than 180 days after ${today}; use ${maximum} or earlier`,
         ),
       );
       continue;
@@ -180,6 +230,7 @@ export function applyExceptions(
 
   const exceptedSet = new Set<Finding>();
   const excepted: ExceptedFinding[] = [];
+  const appliedExceptions: AppliedException[] = [];
   for (const entry of validEntries) {
     const matched = rawFindings.filter(
       (item) => item.check === entry.check && matches(entry.path, item.path),
@@ -194,6 +245,14 @@ export function applyExceptions(
       );
       continue;
     }
+    appliedExceptions.push({
+      entry: entry.index + 1,
+      check: entry.check,
+      path: entry.path,
+      reason: entry.reason,
+      expires: entry.expires,
+      matched: matched.length,
+    });
     for (const item of matched) {
       if (!exceptedSet.has(item)) {
         exceptedSet.add(item);
@@ -210,5 +269,6 @@ export function applyExceptions(
     findings: rawFindings.filter((item) => !exceptedSet.has(item)),
     excepted,
     exceptionFindings,
+    appliedExceptions,
   };
 }

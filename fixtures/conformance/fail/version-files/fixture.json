@@ -1,3 +1,9 @@
 {
-  "base": "rust"
+  "base": "rust",
+  "expect": [
+    {
+      "path": "rust-toolchain.toml",
+      "message": "rust channel is 1.99.0; expected exact"
+    }
+  ]
 }

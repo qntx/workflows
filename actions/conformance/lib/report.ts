@@ -1,4 +1,5 @@
 import type {
+  AppliedException,
   CheckResult,
   ConformanceOptions,
   ExceptedFinding,
@@ -11,7 +12,9 @@ function cell(value: string): string {
 }
 
 function bulletFinding(item: Finding): string {
-  return `- \`${item.path}\`: ${item.message}`;
+  return item.path === ''
+    ? `- ${item.message}`
+    : `- \`${item.path}\`: ${item.message}`;
 }
 
 export function buildMarkdown(input: {
@@ -20,9 +23,18 @@ export function buildMarkdown(input: {
   results: CheckResult[];
   findings: Finding[];
   excepted: ExceptedFinding[];
+  appliedExceptions: AppliedException[];
   notGit: boolean;
 }): string {
-  const { options, versions, results, findings, excepted, notGit } = input;
+  const {
+    options,
+    versions,
+    results,
+    findings,
+    excepted,
+    appliedExceptions,
+    notGit,
+  } = input;
   const lines: string[] = ['## CI / Conformance', ''];
   if (options.strictness === 'report') {
     lines.push('Report mode: findings do not fail the job.', '');
@@ -73,6 +85,21 @@ export function buildMarkdown(input: {
       }
     }
   }
+  lines.push('', '### Applied exceptions', '');
+  if (appliedExceptions.length === 0) {
+    lines.push('None.');
+  } else {
+    lines.push(
+      '',
+      '| Entry | Check | Path | Matched | Expires | Reason |',
+      '| ---: | --- | --- | ---: | --- | --- |',
+    );
+    for (const item of appliedExceptions) {
+      lines.push(
+        `| ${item.entry} | ${item.check} | \`${cell(item.path)}\` | ${item.matched} | ${item.expires} | ${cell(item.reason)} |`,
+      );
+    }
+  }
   lines.push('', '### Excepted findings', '');
   if (excepted.length === 0) {
     lines.push('None.');
@@ -99,6 +126,7 @@ export function buildJson(input: {
   options: ConformanceOptions;
   versions: Versions;
   results: CheckResult[];
+  appliedExceptions: AppliedException[];
 }): string {
   return `${JSON.stringify(
     {
@@ -113,6 +141,7 @@ export function buildJson(input: {
         today: input.options.today,
       },
       versions: input.versions,
+      exceptions: input.appliedExceptions,
       results: input.results,
     },
     null,
@@ -128,10 +157,31 @@ function escapeProperty(value: string): string {
   return escapeData(value).replace(/,/g, '%2C').replace(/:/g, '%3A');
 }
 
+function command(
+  level: 'notice' | 'warning' | 'error',
+  path: string,
+  title: string,
+  message: string,
+): string {
+  const properties = [
+    ...(path === '' ? [] : [`file=${escapeProperty(path)}`]),
+    `title=${escapeProperty(title)}`,
+  ].join(',');
+  return `::${level} ${properties}::${escapeData(message)}`;
+}
+
 export function annotation(
   item: Finding,
   strictness: 'report' | 'enforce',
 ): string {
   const level = strictness === 'enforce' ? 'error' : 'warning';
-  return `::${level} file=${escapeProperty(item.path)},title=conformance/${escapeProperty(item.check)}::${escapeData(item.message)}`;
+  return command(level, item.path, `conformance/${item.check}`, item.message);
+}
+
+export function noticeAnnotation(
+  path: string,
+  title: string,
+  message: string,
+): string {
+  return command('notice', path, title, message);
 }

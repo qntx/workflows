@@ -35,15 +35,6 @@ export function checkCargoDeny(ctx: CheckContext): Finding[] {
       continue;
     }
     if (key === 'advisories.db-path' || key === 'advisories.db-urls') {
-      if (actual.has(key) && !deepEqual(actual.get(key), expectedValue)) {
-        findings.push(
-          finding(
-            'cargo-deny',
-            'deny.toml',
-            `${key} differs from the template`,
-          ),
-        );
-      }
       continue;
     }
     if (!actual.has(key)) {

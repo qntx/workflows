@@ -1,3 +1,9 @@
 {
-  "base": "typescript"
+  "base": "typescript",
+  "expect": [
+    {
+      "path": "vite.config.ts",
+      "message": "missing @qntx/oxlint preset"
+    }
+  ]
 }

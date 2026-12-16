@@ -1,5 +1,5 @@
 import { isRecord, type CheckContext, type Finding } from '../types';
-import { finding } from './util';
+import { finding, symlinkedConfig } from './util';
 
 interface PresetSpec {
   packageName: string;
@@ -49,7 +49,15 @@ function checkPreset(ctx: CheckContext, spec: PresetSpec): Finding[] {
       continue;
     }
     firstExisting ??= file;
-    const text = ctx.repo.read(file) ?? '';
+    const symlinked = symlinkedConfig(ctx, file, 'oxc-presets');
+    if (symlinked !== null) {
+      findings.push(symlinked);
+      continue;
+    }
+    const text = ctx.repo.read(file);
+    if (text === null) {
+      continue;
+    }
     try {
       if (file.endsWith('.json')) {
         if (spec.rcCanExtend && rcMatches(text, spec.packageName)) {

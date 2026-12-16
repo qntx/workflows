@@ -1,5 +1,5 @@
 import { isRecord, type CheckContext, type Finding } from '../types';
-import { finding } from './util';
+import { finding, symlinkedConfig } from './util';
 
 const PACKAGES = [
   '@qntx/tsconfig',
@@ -79,7 +79,15 @@ function resolveCatalog(
 
 export function checkTypeScriptPackages(ctx: CheckContext): Finding[] {
   const findings: Finding[] = [];
+  const rootSymlinked = symlinkedConfig(
+    ctx,
+    'package.json',
+    'typescript-packages',
+  );
   const rootParsed = ((): unknown => {
+    if (rootSymlinked !== null) {
+      return null;
+    }
     const text = ctx.repo.read('package.json');
     if (text === null) {
       return null;
@@ -91,7 +99,7 @@ export function checkTypeScriptPackages(ctx: CheckContext): Finding[] {
     }
   })();
 
-  if (rootParsed === null) {
+  if (rootParsed === null && rootSymlinked === null) {
     findings.push(
       finding(
         'typescript-packages',
@@ -107,7 +115,7 @@ export function checkTypeScriptPackages(ctx: CheckContext): Finding[] {
         'root package.json fails to parse',
       ),
     );
-  } else {
+  } else if (rootSymlinked === null) {
     const specs = dependencySpecs(rootParsed);
     for (const name of PACKAGES) {
       if (!specs.has(name)) {
@@ -125,6 +133,11 @@ export function checkTypeScriptPackages(ctx: CheckContext): Finding[] {
   const catalogValues = catalogs(isRecord(rootParsed) ? rootParsed : null);
   for (const file of ctx.repo.trackedFiles()) {
     if (!/(^|\/)package\.json$/.test(file)) {
+      continue;
+    }
+    const symlinked = symlinkedConfig(ctx, file, 'typescript-packages');
+    if (symlinked !== null) {
+      findings.push(symlinked);
       continue;
     }
     const text = ctx.repo.read(file);

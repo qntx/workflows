@@ -6,4 +6,4 @@ exceptions:
   - check: not-a-check
     path: nothing/**
     reason: Unknown test entry.
-    expires: '2027-06-30'
+    expires: '2027-06-14'
