@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-16
+
 ### Added
 
 - `ci-conformance.yml` (`CI / Conformance`): reusable organization configuration conformance check. Inputs `languages` (`rust`, `typescript`, `both`, `none`), `release-kind`, `license-policy` (`rust-dual`, `ts-mit`, `agpl-exception`, `private-unreleased`), `strictness` (`report` by default, or `enforce`) and `exceptions` (a dated YAML exceptions file in the caller), plus the shared CI inputs. Report mode writes findings to the job summary, warning annotations and the `conformance-report-<slug>` artifact and passes; enforce mode fails on any finding that is not excepted; usage and runtime errors exit 2 in both modes. v1 checks are semantic (TOML, JSON and YAML are parsed): SHA-pinned `uses:` with full `vX.Y.Z` version comments, Dependabot coverage per ecosystem directory, committed lockfiles, exact caller version files matching the version data, license file type, root `AGENTS.md` (the qntx/.github repository supplies the organization SECURITY/CODE_OF_CONDUCT/CONTRIBUTING/SUPPORT/FUNDING and template defaults, so local copies are optional), symlink safety, `@qntx/tsconfig`/`@qntx/oxlint`/`@qntx/oxfmt` adoption and exact TypeScript package pins, and Rust `rustfmt.toml`, `clippy.toml`, workspace lints and `deny.toml` against canonical templates.
