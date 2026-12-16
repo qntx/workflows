@@ -1,0 +1,15 @@
+{
+  "base": "typescript",
+  "symlinks": [
+    {
+      "path": "rustfmt.toml",
+      "target": "outside"
+    }
+  ],
+  "expect": [
+    {
+      "path": "rustfmt.toml",
+      "message": "symlink resolves outside the repository root; not followed"
+    }
+  ]
+}

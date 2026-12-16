@@ -1,0 +1,9 @@
+{
+  "base": "rust",
+  "expect": [
+    {
+      "path": "deny.toml",
+      "message": "missing cargo-deny key advisories.yanked"
+    }
+  ]
+}

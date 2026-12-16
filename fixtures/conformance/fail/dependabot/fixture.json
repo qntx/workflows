@@ -1,0 +1,10 @@
+{
+  "base": "rust",
+  "remove": [".github/dependabot.yml"],
+  "expect": [
+    {
+      "path": ".github/dependabot.yml",
+      "message": "dependabot configuration is missing"
+    }
+  ]
+}

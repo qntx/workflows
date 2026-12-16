@@ -167,7 +167,7 @@ jobs:
           PATH_OUT: ${{ steps.fuzz-default.outputs.path }}
         run: |
           set -euo pipefail
-          [ "$VERSION" = nightly-2026-11-14 ]
+          [ "$VERSION" = "$(jq -r '.toolchains["rust-nightly"]' actions/conformance/versions.json)" ]
           [ "$SOURCE" = default ]
           [ -z "$PATH_OUT" ]
       - name: Restore the repository fuzz pin
@@ -210,6 +210,32 @@ jobs:
           bun install --frozen-lockfile
           bun run typecheck
           bun test
+      - name: Install and test conformance
+        working-directory: actions/conformance
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+
+  conformance:
+    uses: $/.github/workflows/ci-conformance.yml
+    permissions:
+      contents: read
+    with:
+      languages: none
+      license-policy: ts-mit
+      exceptions: .github/conformance-exceptions.yml
+
+  conformance-fixture:
+    uses: $/.github/workflows/ci-conformance.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixtures/conformance/typescript
+      languages: typescript
+      license-policy: ts-mit
+      strictness: enforce
 
   docs:
     uses: $/.github/workflows/ci-docs.yml
@@ -259,6 +285,37 @@ jobs:
       features: --no-default-features
       packages: fixture-a fixture-b
       doc: true
+
+  e2e-setup-rust-stable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: $/actions/hardened-checkout
+      - name: Require no toolchain file
+        run: |
+          set -euo pipefail
+          [ ! -e fixtures/fuzz/rust-toolchain ]
+          [ ! -e fixtures/fuzz/rust-toolchain.toml ]
+      - name: Install stable fallback
+        id: setup
+        uses: $/actions/setup-rust
+        with:
+          working-directory: fixtures/fuzz
+          components: ''
+      - name: Assert stable toolchain
+        env:
+          TOOLCHAIN: ${{ steps.setup.outputs.toolchain }}
+        run: |
+          set -euo pipefail
+          case "$TOOLCHAIN" in
+            stable | stable-*) ;;
+            *)
+              echo "::error::setup-rust stable fallback resolved $TOOLCHAIN"
+              exit 1
+              ;;
+          esac
 
   e2e-bun:
     uses: $/.github/workflows/ci-bun.yml
@@ -1260,19 +1317,19 @@ jobs:
           bash fixtures/release/assert-job-log.sh \
             'e2e-deploy-cloudflare / deploy' \
             'resolve-toolchain: bun 1.4.2 from packageManager (fixtures/cloudflare-worker/package.json)' \
-            'resolve-toolchain: node 26.15.0 from default'
+            "resolve-toolchain: node $(jq -r '.toolchains.node' actions/conformance/versions.json) from default"
           bash fixtures/release/assert-job-log.sh \
             'e2e-python / ci' \
             'resolve-toolchain: python 3.13.18 from .python-version (fixtures/python/.python-version)'
           bash fixtures/release/assert-job-log.sh \
             'e2e-python-default / ci' \
-            'resolve-toolchain: python 3.15.2 from default'
+            "resolve-toolchain: python $(jq -r '.toolchains.python' actions/conformance/versions.json) from default"
           bash fixtures/release/assert-job-log.sh \
             'e2e-fuzz / plan' \
-            'resolve-toolchain: rust-fuzz nightly-2026-11-14 from .github/nightly-toolchain (.github/nightly-toolchain)'
+            "resolve-toolchain: rust-fuzz $(cat .github/nightly-toolchain) from .github/nightly-toolchain (.github/nightly-toolchain)"
           bash fixtures/release/assert-job-log.sh \
             'e2e-hermes / ci' \
-            'resolve-toolchain: bun 1.4.5 from default'
+            "resolve-toolchain: bun $(jq -r '.toolchains.bun' actions/conformance/versions.json) from default"
           bash fixtures/release/assert-job-log.sh \
             'e2e-rust / ci' \
             'cargo clippy --locked --workspace --all-targets' \
@@ -1350,12 +1407,15 @@ jobs:
         format,
         composites,
         tests,
+        conformance,
+        conformance-fixture,
         docs,
         e2e-python,
         e2e-python-default,
         e2e-rust,
         e2e-rust-minimal,
         e2e-rust-packages,
+        e2e-setup-rust-stable,
         e2e-rust-each-feature,
         e2e-bun,
         e2e-bun-rust,
@@ -1407,12 +1467,15 @@ jobs:
           || needs.format.result != 'success'
           || needs.composites.result != 'success'
           || needs.tests.result != 'success'
+          || needs.conformance.result != 'success'
+          || needs.conformance-fixture.result != 'success'
           || needs.docs.result != 'success'
           || needs.e2e-python.result != 'success'
           || needs.e2e-python-default.result != 'success'
           || needs.e2e-rust.result != 'success'
           || needs.e2e-rust-minimal.result != 'success'
           || needs.e2e-rust-packages.result != 'success'
+          || needs.e2e-setup-rust-stable.result != 'success'
           || needs.e2e-rust-each-feature.result != 'success'
           || needs.e2e-bun.result != 'success'
           || needs.e2e-bun-rust.result != 'success'

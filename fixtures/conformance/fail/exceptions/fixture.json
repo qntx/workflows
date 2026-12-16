@@ -1,0 +1,17 @@
+{
+  "base": "rust",
+  "args": {
+    "exceptions": "conformance-exceptions.yml",
+    "today": "2026-12-16"
+  },
+  "expect": [
+    {
+      "path": "conformance-exceptions.yml",
+      "message": "entry 1 expired on 2020-01-01"
+    },
+    {
+      "path": "conformance-exceptions.yml",
+      "message": "entry 2 uses unknown check id not-a-check"
+    }
+  ]
+}

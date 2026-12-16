@@ -1,0 +1,10 @@
+{
+  "base": "rust",
+  "remove": ["AGENTS.md"],
+  "expect": [
+    {
+      "path": "AGENTS.md",
+      "message": "AGENTS.md is missing at the repository root"
+    }
+  ]
+}

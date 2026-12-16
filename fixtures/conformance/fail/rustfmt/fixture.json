@@ -1,0 +1,9 @@
+{
+  "base": "rust",
+  "expect": [
+    {
+      "path": "rustfmt.toml",
+      "message": "rustfmt key max_width differs from the template"
+    }
+  ]
+}

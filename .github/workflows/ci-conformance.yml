@@ -1,0 +1,101 @@
+name: CI / Conformance
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: 'Runner label.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
+      working-directory:
+        description: 'Working directory relative to the repository root.'
+        required: false
+        type: string
+        default: '.'
+      submodules:
+        description: 'Checkout git submodules recursively when true.'
+        required: false
+        type: boolean
+        default: false
+      fetch-depth:
+        description: 'Number of commits to fetch. 0 fetches all history for all branches and tags.'
+        required: false
+        type: number
+        default: 1
+      timeout-minutes:
+        description: 'Job timeout in minutes.'
+        required: false
+        type: number
+        default: 20
+      languages:
+        description: 'Language checks to run: rust, typescript, both, or none.'
+        required: true
+        type: string
+      release-kind:
+        description: 'Release kind recorded in the report.'
+        required: false
+        type: string
+        default: 'none'
+      license-policy:
+        description: 'License policy: rust-dual, ts-mit, agpl-exception, or private-unreleased.'
+        required: true
+        type: string
+      strictness:
+        description: 'report annotates without failing; enforce fails on findings.'
+        required: false
+        type: string
+        default: 'report'
+      exceptions:
+        description: 'Exceptions YAML path relative to working-directory. Empty means none.'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: $/actions/hardened-checkout
+        with:
+          persist-credentials: false
+          submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
+          fetch-depth: ${{ inputs.fetch-depth }}
+
+      - uses: $/actions/conformance
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          languages: ${{ inputs.languages }}
+          release-kind: ${{ inputs.release-kind }}
+          license-policy: ${{ inputs.license-policy }}
+          strictness: ${{ inputs.strictness }}
+          exceptions: ${{ inputs.exceptions }}
+          output-directory: ${{ runner.temp }}/conformance
+
+      - name: Compute report artifact name
+        if: always()
+        id: report
+        shell: bash
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          slug="$(printf '%s' "$WORKING_DIRECTORY" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/-+/-/g; s/^[.-]+//; s/[.-]+$//')"
+          if [ -z "$slug" ] || [ "$slug" = '.' ]; then
+            slug='root'
+          fi
+          printf 'name=conformance-report-%s\n' "$slug" >>"$GITHUB_OUTPUT"
+
+      - name: Upload conformance report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.report.outputs.name }}
+          path: ${{ runner.temp }}/conformance
+          if-no-files-found: error

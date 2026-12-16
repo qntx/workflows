@@ -12,12 +12,18 @@ REL="${WORKING_DIRECTORY:-.}"
 [ -n "$REL" ] || REL='.'
 
 case "$TOOL" in
-  bun) DEFAULT_VERSION='1.4.5' ;;
-  node) DEFAULT_VERSION='26.15.0' ;;
-  python) DEFAULT_VERSION='3.15.2' ;;
-  rust-fuzz) DEFAULT_VERSION='nightly-2026-11-14' ;;
+  bun) VERSION_KEY='bun' ;;
+  node) VERSION_KEY='node' ;;
+  python) VERSION_KEY='python' ;;
+  rust-fuzz) VERSION_KEY='rust-nightly' ;;
   *) fail "unknown tool: ${TOOL}" ;;
 esac
+
+VERSIONS_JSON="$GITHUB_ACTION_PATH/../conformance/versions.json"
+if ! DEFAULT_VERSION="$(jq -er --arg key "$VERSION_KEY" '.toolchains[$key] // empty' "$VERSIONS_JSON" 2>/dev/null)" ||
+  [ -z "$DEFAULT_VERSION" ]; then
+  fail "missing ${VERSION_KEY} default in versions.json"
+fi
 
 workspace="${GITHUB_WORKSPACE:-$PWD}"
 root="$(realpath "$workspace")"

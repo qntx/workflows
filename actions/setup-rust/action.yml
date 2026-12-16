@@ -46,13 +46,15 @@ runs:
         WORK_DIR: ${{ steps.workdir.outputs.path }}
       run: bash "$GITHUB_ACTION_PATH/plan.sh"
 
-    - name: Install explicit toolchain
-      if: steps.plan.outputs.mode == 'explicit'
-      uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-      with:
-        toolchain: ${{ inputs.rust-version }}
-        components: ${{ inputs.components }}
-        targets: ${{ inputs.targets }}
+    - name: Install toolchain
+      shell: bash
+      env:
+        MODE: ${{ steps.plan.outputs.mode }}
+        TOOLCHAIN: ${{ inputs.rust-version }}
+        WORK_DIR: ${{ steps.workdir.outputs.path }}
+        COMPONENTS: ${{ inputs.components }}
+        TARGETS: ${{ inputs.targets }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
 
     # RUSTUP_TOOLCHAIN beats a rust-toolchain file, so an explicit version
     # stays in effect even when the workspace has one.
@@ -62,23 +64,6 @@ runs:
       env:
         TOOLCHAIN: ${{ inputs.rust-version }}
       run: printf 'RUSTUP_TOOLCHAIN=%s\n' "$TOOLCHAIN" >>"$GITHUB_ENV" # zizmor: ignore[github-env] charset-validated by plan.sh
-
-    - name: Install toolchain file
-      if: steps.plan.outputs.mode == 'file'
-      shell: bash
-      env:
-        WORK_DIR: ${{ steps.workdir.outputs.path }}
-        COMPONENTS: ${{ inputs.components }}
-        TARGETS: ${{ inputs.targets }}
-      run: bash "$GITHUB_ACTION_PATH/install.sh"
-
-    - name: Install stable
-      if: steps.plan.outputs.mode == 'stable'
-      uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-      with:
-        toolchain: stable
-        components: ${{ inputs.components }}
-        targets: ${{ inputs.targets }}
 
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:

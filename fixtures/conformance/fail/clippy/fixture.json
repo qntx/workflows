@@ -1,0 +1,9 @@
+{
+  "base": "rust",
+  "expect": [
+    {
+      "path": "clippy.toml",
+      "message": "clippy key cognitive-complexity-threshold differs from the template"
+    }
+  ]
+}

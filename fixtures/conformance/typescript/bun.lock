@@ -1,0 +1,9 @@
+{
+  "lockfileVersion": 2,
+  "workspaces": {
+    "": {
+      "name": "fixture-conformance-typescript"
+    }
+  },
+  "packages": {}
+}

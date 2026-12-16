@@ -1,0 +1,10 @@
+{
+  "base": "typescript",
+  "remove": ["LICENSE"],
+  "expect": [
+    {
+      "path": "LICENSE",
+      "message": "missing required MIT license file"
+    }
+  ]
+}

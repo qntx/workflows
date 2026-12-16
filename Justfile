@@ -13,7 +13,7 @@ check:
 markdownlint:
     bun run markdownlint
 
-# Run validator, contract and org-health tests.
+# Run validator, contract, org-health and conformance tests.
 test:
     bun install --frozen-lockfile --cwd actions/validate-docs-tree
     bun test --cwd actions/validate-docs-tree
@@ -21,8 +21,10 @@ test:
     bun test --cwd contract
     bun install --frozen-lockfile --cwd actions/org-health
     bun test --cwd actions/org-health
+    bun install --frozen-lockfile --cwd actions/conformance
+    bun test --cwd actions/conformance
 
-# Typecheck the validator, the contract and org-health.
+# Typecheck the validator, the contract, org-health and conformance.
 typecheck:
     bun install --frozen-lockfile --cwd actions/validate-docs-tree
     bun run --cwd actions/validate-docs-tree typecheck
@@ -30,6 +32,8 @@ typecheck:
     bun run --cwd contract typecheck
     bun install --frozen-lockfile --cwd actions/org-health
     bun run --cwd actions/org-health typecheck
+    bun install --frozen-lockfile --cwd actions/conformance
+    bun run --cwd actions/conformance typecheck
 
 # Unit tests for private composite actions.
 test-composites:

@@ -1,0 +1,1291 @@
+import { describe, expect, test } from 'bun:test';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadVersions } from './lib/data';
+import { runConformance } from './lib/run';
+import { annotation } from './lib/report';
+import { CHECK_IDS, type Languages, type LicensePolicy } from './lib/types';
+
+const actionDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(actionDir, '../..');
+const fixturesRoot = path.join(repoRoot, 'fixtures/conformance');
+
+interface FixtureMeta {
+  base: 'rust' | 'typescript';
+  remove?: string[];
+  untrack?: string[];
+  symlinks?: Array<{ path: string; target: 'outside' }>;
+  expect?: Array<{ path: string; message: string }>;
+  args?: {
+    exceptions?: string;
+    today?: string;
+  };
+}
+
+function copyContents(source: string, target: string): void {
+  cpSync(source, target, { recursive: true });
+}
+
+function git(root: string, args: string[]): void {
+  execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' });
+}
+
+function prepareFixture(check?: string): {
+  root: string;
+  meta?: FixtureMeta;
+  cleanup: () => void;
+} {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'conformance-fixture-'));
+  const outside = mkdtempSync(path.join(os.tmpdir(), 'conformance-outside-'));
+  const cleanup = (): void => {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  };
+  try {
+    let meta: FixtureMeta | undefined;
+    let base: string;
+    if (check === undefined) {
+      base = path.join(fixturesRoot, 'rust');
+    } else {
+      meta = JSON.parse(
+        readFileSync(
+          path.join(fixturesRoot, 'fail', check, 'fixture.json'),
+          'utf8',
+        ),
+      ) as FixtureMeta;
+      base = path.join(fixturesRoot, meta.base);
+    }
+    copyContents(base, root);
+    if (check !== undefined && meta !== undefined) {
+      const overlay = path.join(fixturesRoot, 'fail', check);
+      for (const entry of readdirSync(overlay, { withFileTypes: true })) {
+        if (entry.name !== 'fixture.json') {
+          cpSync(path.join(overlay, entry.name), path.join(root, entry.name), {
+            recursive: true,
+          });
+        }
+      }
+      for (const file of meta.remove ?? []) {
+        rmSync(path.join(root, file), { recursive: true, force: true });
+      }
+      for (const link of meta.symlinks ?? []) {
+        if (link.target !== 'outside') {
+          throw new Error(`unsupported fixture symlink target ${link.target}`);
+        }
+        const sentinel = path.join(outside, 'sentinel');
+        writeFileSync(sentinel, 'OUTSIDE_SECRET_42\n');
+        const linkPath = path.join(root, link.path);
+        rmSync(linkPath, { recursive: true, force: true });
+        mkdirSync(path.dirname(linkPath), { recursive: true });
+        symlinkSync(sentinel, linkPath);
+      }
+    }
+    git(root, ['init', '-q']);
+    git(root, ['add', '-A']);
+    for (const file of meta?.untrack ?? []) {
+      git(root, ['rm', '--cached', '-q', '--', file]);
+    }
+    return { root, meta, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
+
+function prepareBase(base: 'rust' | 'typescript'): {
+  root: string;
+  cleanup: () => void;
+} {
+  const root = mkdtempSync(path.join(os.tmpdir(), `conformance-${base}-`));
+  const cleanup = (): void => rmSync(root, { recursive: true, force: true });
+  copyContents(path.join(fixturesRoot, base), root);
+  git(root, ['init', '-q']);
+  git(root, ['add', '-A']);
+  return { root, cleanup };
+}
+
+function optionsFor(root: string, base: 'rust' | 'typescript') {
+  return {
+    root,
+    languages: (base === 'rust' ? 'rust' : 'typescript') as Languages,
+    releaseKind: 'none' as const,
+    licensePolicy: (base === 'rust' ? 'rust-dual' : 'ts-mit') as LicensePolicy,
+    strictness: 'report' as const,
+    today: '2026-12-16',
+  };
+}
+
+describe('conformant fixtures', () => {
+  for (const base of ['rust', 'typescript'] as const) {
+    test(`${base} has zero findings`, () => {
+      const fixture = prepareBase(base);
+      try {
+        const result = runConformance(optionsFor(fixture.root, base));
+        expect(result.findings).toEqual([]);
+        expect(result.excepted).toEqual([]);
+      } finally {
+        fixture.cleanup();
+      }
+    });
+  }
+});
+
+describe('failing fixtures isolate every check', () => {
+  const dirs = readdirSync(path.join(fixturesRoot, 'fail'), {
+    withFileTypes: true,
+  })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  test('all check ids have a fixture', () => {
+    expect(dirs).toEqual([...CHECK_IDS].sort());
+  });
+  for (const check of dirs) {
+    test(check, () => {
+      const fixture = prepareFixture(check);
+      try {
+        const meta = fixture.meta;
+        if (meta === undefined) {
+          throw new Error('missing fixture metadata');
+        }
+        const result = runConformance({
+          ...optionsFor(fixture.root, meta.base),
+          exceptions: meta.args?.exceptions,
+          today: meta.args?.today ?? '2026-12-16',
+        });
+        const all = [...result.findings, ...result.excepted];
+        expect(result.findings.length).toBeGreaterThan(0);
+        expect(all.length).toBeGreaterThan(0);
+        expect([...new Set<string>(all.map((item) => item.check))]).toEqual([
+          check,
+        ]);
+        for (const expected of meta.expect ?? []) {
+          expect(
+            all.some(
+              (item) =>
+                item.path === expected.path &&
+                item.message.includes(expected.message),
+            ),
+          ).toBe(true);
+        }
+        expect(meta.expect?.length ?? 0).toBeGreaterThan(0);
+      } finally {
+        fixture.cleanup();
+      }
+    });
+  }
+});
+
+function cli(args: string[], cwd = actionDir) {
+  return spawnSync(process.execPath, ['conformance.ts', ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GITHUB_WORKSPACE: undefined,
+      GITHUB_STEP_SUMMARY: undefined,
+    },
+  });
+}
+
+describe('CLI strictness and usage exits', () => {
+  test('report exits zero with findings', () => {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      const result = cli([
+        '--root',
+        fixture.root,
+        '--languages',
+        'rust',
+        '--release-kind',
+        'none',
+        '--license-policy',
+        'rust-dual',
+        '--strictness',
+        'report',
+      ]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        '::warning file=.github/workflows/ci.yml',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('enforce exits one with findings', () => {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      const result = cli([
+        '--root',
+        fixture.root,
+        '--languages',
+        'rust',
+        '--release-kind',
+        'none',
+        '--license-policy',
+        'rust-dual',
+        '--strictness',
+        'enforce',
+      ]);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('::error file=.github/workflows/ci.yml');
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('enforce exits zero on a conformant repository', () => {
+    const fixture = prepareBase('rust');
+    try {
+      const result = cli([
+        '--root',
+        fixture.root,
+        '--languages',
+        'rust',
+        '--release-kind',
+        'none',
+        '--license-policy',
+        'rust-dual',
+        '--strictness',
+        'enforce',
+      ]);
+      expect(result.status).toBe(0);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('an exceptions path outside the root exits two', () => {
+    const result = cli([
+      '--root',
+      '.',
+      '--languages',
+      'none',
+      '--release-kind',
+      'none',
+      '--license-policy',
+      'ts-mit',
+      '--strictness',
+      'report',
+      '--exceptions',
+      '../exceptions.yml',
+    ]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(
+      '--exceptions must be a path relative to --root',
+    );
+  });
+
+  test('bad languages exits two', () => {
+    const result = cli([
+      '--root',
+      '.',
+      '--languages',
+      'bad',
+      '--release-kind',
+      'none',
+      '--license-policy',
+      'ts-mit',
+      '--strictness',
+      'report',
+    ]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('::error::');
+  });
+});
+
+describe('exceptions, catalog resolution, annotations, and inventory fallback', () => {
+  test('an unexpired exception marks a finding excepted and enforce passes', () => {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      writeFileSync(
+        path.join(fixture.root, 'conformance-exceptions.yml'),
+        `exceptions:\n  - check: pinned-uses\n    path: .github/workflows/ci.yml\n    reason: Test coverage for exception semantics.\n    expires: "2027-06-14"\n`,
+      );
+      const result = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        strictness: 'enforce',
+        exceptions: 'conformance-exceptions.yml',
+      });
+      expect(result.findings).toEqual([]);
+      expect(result.excepted).toHaveLength(1);
+      expect(result.excepted[0]?.check).toBe('pinned-uses');
+      expect(result.exitCode).toBe(0);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('catalog: dependency versions resolve against the root catalog', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const packagePath = path.join(fixture.root, 'package.json');
+      const pkg = JSON.parse(readFileSync(packagePath, 'utf8')) as {
+        catalog?: Record<string, string>;
+        devDependencies: Record<string, string>;
+      };
+      pkg.catalog = { typescript: loadVersions().packages.typescript };
+      pkg.devDependencies.typescript = 'catalog:';
+      writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
+      const result = runConformance(optionsFor(fixture.root, 'typescript'));
+      expect(
+        result.findings.filter((item) => item.check === 'typescript-packages'),
+      ).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('pinned-uses exempts same-repository refs and requires full versions on every SHA pin', () => {
+    const fixture = prepareBase('rust');
+    try {
+      writeFileSync(
+        path.join(fixture.root, '.github/workflows/ci.yml'),
+        [
+          'name: CI',
+          'on: push',
+          'permissions:',
+          '  contents: read',
+          'jobs:',
+          '  docs:',
+          '    uses: qntx/workflows/.github/workflows/ci-docs.yml@5af920a6b0e5d8e4c1f2a3b4c5d6e7f8a9b0c1d2 # v3',
+          '  local:',
+          '    uses: $/.github/workflows/local.yml',
+          '  ci:',
+          '    runs-on: ubuntu-latest',
+          '    steps:',
+          '      - uses: ./actions/local',
+          '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7',
+          '      - uses: docker://alpine:3',
+          '',
+        ].join('\n'),
+      );
+      const messages = runConformance(optionsFor(fixture.root, 'rust'))
+        .findings.filter((item) => item.check === 'pinned-uses')
+        .map((item) => item.message);
+      expect(messages).toHaveLength(3);
+      expect(
+        messages.some(
+          (message) =>
+            message.includes('actions/checkout@3d3c42e5') &&
+            message.includes('must carry a full vX.Y.Z version comment'),
+        ),
+      ).toBe(true);
+      expect(
+        messages.some((message) =>
+          message.includes('must carry a full vX.Y.Z version comment'),
+        ),
+      ).toBe(true);
+      expect(
+        messages.some((message) => message.includes('docker://alpine:3')),
+      ).toBe(true);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('dependabot findings point at the uncovered manifest', () => {
+    const fixture = prepareBase('rust');
+    try {
+      mkdirSync(path.join(fixture.root, 'fuzz'));
+      writeFileSync(
+        path.join(fixture.root, 'fuzz/Cargo.lock'),
+        'version = 4\n',
+      );
+      git(fixture.root, ['add', '-A']);
+      const findings = runConformance(
+        optionsFor(fixture.root, 'rust'),
+      ).findings;
+      expect(findings).toEqual([
+        {
+          check: 'dependabot',
+          path: 'fuzz/Cargo.lock',
+          message: '.github/dependabot.yml has no cargo entry covering /fuzz',
+        },
+      ]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('annotations escape workflow command data and properties', () => {
+    const line = annotation(
+      {
+        check: 'pinned-uses',
+        path: 'a,b:c%.yml',
+        message: 'first line\nsecond line\r100%',
+      },
+      'enforce',
+    );
+    expect(line).toBe(
+      '::error file=a%2Cb%3Ac%25.yml,title=conformance/pinned-uses::first line%0Asecond line%0D100%25',
+    );
+  });
+
+  test('non-git directories use the working-tree fallback', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'conformance-nongit-'));
+    try {
+      copyContents(path.join(fixturesRoot, 'typescript'), root);
+      const result = runConformance(optionsFor(root, 'typescript'));
+      expect(result.notGit).toBe(true);
+      expect(result.markdown).toContain(
+        'not a git repository; committed-state checks use the working tree',
+      );
+      expect(result.findings).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('unparsable workflow YAML is a pinned-uses finding, not a crash', () => {
+    const fixture = prepareBase('rust');
+    try {
+      writeFileSync(
+        path.join(fixture.root, '.github/workflows/ci.yml'),
+        'jobs: [broken\n',
+      );
+      const result = runConformance(optionsFor(fixture.root, 'rust'));
+      expect(
+        result.findings.some(
+          (item) =>
+            item.check === 'pinned-uses' &&
+            item.message.includes('YAML parse error'),
+        ),
+      ).toBe(true);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('--out writes markdown and JSON reports', () => {
+    const fixture = prepareBase('rust');
+    const out = mkdtempSync(path.join(os.tmpdir(), 'conformance-report-'));
+    try {
+      const result = cli([
+        '--root',
+        fixture.root,
+        '--languages',
+        'rust',
+        '--release-kind',
+        'none',
+        '--license-policy',
+        'rust-dual',
+        '--strictness',
+        'report',
+        '--out',
+        out,
+      ]);
+      expect(result.status).toBe(0);
+      expect(existsSync(path.join(out, 'report.md'))).toBe(true);
+      expect(existsSync(path.join(out, 'report.json'))).toBe(true);
+    } finally {
+      fixture.cleanup();
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('symlink safety', () => {
+  for (const useGit of [true, false]) {
+    const mode = useGit ? 'git' : 'non-git walk';
+
+    function prepareMode(base: 'rust' | 'typescript'): {
+      root: string;
+      cleanup: () => void;
+    } {
+      if (useGit) {
+        return prepareBase(base);
+      }
+      const root = mkdtempSync(
+        path.join(os.tmpdir(), `conformance-${base}-walk-`),
+      );
+      copyContents(path.join(fixturesRoot, base), root);
+      return {
+        root,
+        cleanup: () => rmSync(root, { recursive: true, force: true }),
+      };
+    }
+
+    function outsideSecret(): { dir: string; file: string } {
+      const dir = mkdtempSync(path.join(os.tmpdir(), 'conformance-secret-'));
+      const file = path.join(dir, 'secret');
+      writeFileSync(file, 'OUTSIDE_SECRET_42\n');
+      return { dir, file };
+    }
+
+    function expectNoLeak(
+      result: ReturnType<typeof runConformance>,
+      outside: string,
+    ): void {
+      const serialized = [
+        result.markdown,
+        result.json,
+        ...result.annotations,
+      ].join('\n');
+      expect(serialized).not.toContain('OUTSIDE_SECRET_42');
+      expect(serialized).not.toContain(outside);
+    }
+
+    test(`${mode}: outside-root .node-version symlink is reported and never read`, () => {
+      const fixture = prepareMode('typescript');
+      const outside = outsideSecret();
+      try {
+        rmSync(path.join(fixture.root, '.node-version'), { force: true });
+        symlinkSync(outside.file, path.join(fixture.root, '.node-version'));
+        if (useGit) {
+          git(fixture.root, ['add', '-A']);
+        }
+        const result = runConformance(optionsFor(fixture.root, 'typescript'));
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'symlinks' &&
+              item.path === '.node-version' &&
+              item.message.includes(
+                'symlink resolves outside the repository root; not followed',
+              ),
+          ),
+        ).toBe(true);
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'version-files' &&
+              item.path === '.node-version' &&
+              item.message.includes(
+                'is a symlink; configuration is not read through symlinks',
+              ),
+          ),
+        ).toBe(true);
+        expectNoLeak(result, outside.dir);
+      } finally {
+        fixture.cleanup();
+        rmSync(outside.dir, { recursive: true, force: true });
+      }
+    });
+
+    test(`${mode}: outside-root rustfmt.toml symlink is reported and never read`, () => {
+      const fixture = prepareMode('rust');
+      const outside = outsideSecret();
+      try {
+        rmSync(path.join(fixture.root, 'rustfmt.toml'), { force: true });
+        symlinkSync(outside.file, path.join(fixture.root, 'rustfmt.toml'));
+        if (useGit) {
+          git(fixture.root, ['add', '-A']);
+        }
+        const result = runConformance(optionsFor(fixture.root, 'rust'));
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'symlinks' &&
+              item.path === 'rustfmt.toml' &&
+              item.message.includes(
+                'symlink resolves outside the repository root; not followed',
+              ),
+          ),
+        ).toBe(true);
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'rustfmt' &&
+              item.path === 'rustfmt.toml' &&
+              item.message.includes(
+                'is a symlink; configuration is not read through symlinks',
+              ),
+          ),
+        ).toBe(true);
+        expectNoLeak(result, outside.dir);
+      } finally {
+        fixture.cleanup();
+        rmSync(outside.dir, { recursive: true, force: true });
+      }
+    });
+
+    test(`${mode}: inside-root file symlink produces no symlinks finding`, () => {
+      const fixture = prepareMode('typescript');
+      try {
+        writeFileSync(
+          path.join(fixture.root, 'node-version-target'),
+          '0.0.0\n',
+        );
+        rmSync(path.join(fixture.root, '.node-version'), { force: true });
+        symlinkSync(
+          'node-version-target',
+          path.join(fixture.root, '.node-version'),
+        );
+        if (useGit) {
+          git(fixture.root, ['add', '-A']);
+        }
+        const result = runConformance(optionsFor(fixture.root, 'typescript'));
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'symlinks' && item.path === '.node-version',
+          ),
+        ).toBe(false);
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'version-files' &&
+              item.path === '.node-version' &&
+              item.message.includes(
+                'is a symlink; configuration is not read through symlinks',
+              ),
+          ),
+        ).toBe(true);
+        expect(
+          result.findings.some((item) => item.message.includes('0.0.0')),
+        ).toBe(false);
+      } finally {
+        fixture.cleanup();
+      }
+    });
+
+    test(`${mode}: outside-root symlinked workflow directory is not descended`, () => {
+      const fixture = prepareMode('rust');
+      const outside = mkdtempSync(path.join(os.tmpdir(), 'conformance-outwf-'));
+      try {
+        writeFileSync(
+          path.join(outside, 'ci.yml'),
+          'OUTSIDE_SECRET_42: [broken\n',
+        );
+        rmSync(path.join(fixture.root, '.github/workflows'), {
+          recursive: true,
+          force: true,
+        });
+        symlinkSync(outside, path.join(fixture.root, '.github/workflows'));
+        if (useGit) {
+          git(fixture.root, ['add', '-A']);
+        }
+        const result = runConformance(optionsFor(fixture.root, 'rust'));
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'symlinks' &&
+              item.path === '.github/workflows' &&
+              item.message.includes(
+                'symlink resolves outside the repository root; not followed',
+              ),
+          ),
+        ).toBe(true);
+        expect(
+          result.findings.some((item) => item.check === 'pinned-uses'),
+        ).toBe(false);
+        expectNoLeak(result, outside);
+      } finally {
+        fixture.cleanup();
+        rmSync(outside, { recursive: true, force: true });
+      }
+    });
+
+    test(`${mode}: inside-root symlinked workflow directory produces no symlinks finding`, () => {
+      const fixture = prepareMode('rust');
+      try {
+        mkdirSync(path.join(fixture.root, 'workflow-target'));
+        writeFileSync(
+          path.join(fixture.root, 'workflow-target/ci.yml'),
+          'jobs: [broken\n',
+        );
+        rmSync(path.join(fixture.root, '.github/workflows'), {
+          recursive: true,
+          force: true,
+        });
+        symlinkSync(
+          '../workflow-target',
+          path.join(fixture.root, '.github/workflows'),
+        );
+        if (useGit) {
+          git(fixture.root, ['add', '-A']);
+        }
+        const result = runConformance(optionsFor(fixture.root, 'rust'));
+        expect(
+          result.findings.some(
+            (item) =>
+              item.check === 'symlinks' && item.path === '.github/workflows',
+          ),
+        ).toBe(false);
+        expect(result.markdown).not.toContain('workflow-target/ci.yml');
+      } finally {
+        fixture.cleanup();
+      }
+    });
+  }
+
+  test('git mode: symlinked exceptions file is not read or applied', () => {
+    const fixture = prepareFixture('pinned-uses');
+    const outside = mkdtempSync(path.join(os.tmpdir(), 'conformance-outexc-'));
+    try {
+      const target = path.join(outside, 'exceptions.yml');
+      writeFileSync(
+        target,
+        'exceptions:\n  - check: pinned-uses\n    path: .github/workflows/ci.yml\n    reason: OUTSIDE_SECRET_42\n    expires: "2027-06-14"\n',
+      );
+      const link = path.join(fixture.root, 'conformance-exceptions.yml');
+      symlinkSync(target, link);
+      git(fixture.root, ['add', '-A']);
+      const result = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        strictness: 'enforce',
+        exceptions: 'conformance-exceptions.yml',
+      });
+      expect(
+        result.findings.some(
+          (item) =>
+            item.check === 'exceptions' &&
+            item.path === 'conformance-exceptions.yml' &&
+            item.message.includes('exceptions file is a symlink; not read'),
+        ),
+      ).toBe(true);
+      expect(result.findings.some((item) => item.check === 'pinned-uses')).toBe(
+        true,
+      );
+      expect(result.excepted).toEqual([]);
+      expect(result.exitCode).toBe(1);
+      const serialized = [
+        result.markdown,
+        result.json,
+        ...result.annotations,
+      ].join('\n');
+      expect(serialized).not.toContain('OUTSIDE_SECRET_42');
+      expect(serialized).not.toContain(outside);
+    } finally {
+      fixture.cleanup();
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('non-git walk mode: symlinked exceptions file is not read or applied', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'conformance-walkexc-'));
+    const outside = mkdtempSync(path.join(os.tmpdir(), 'conformance-outexc-'));
+    try {
+      copyContents(path.join(fixturesRoot, 'rust'), root);
+      for (const entry of readdirSync(
+        path.join(fixturesRoot, 'fail/pinned-uses'),
+        {
+          withFileTypes: true,
+        },
+      )) {
+        if (entry.name !== 'fixture.json') {
+          cpSync(
+            path.join(fixturesRoot, 'fail/pinned-uses', entry.name),
+            path.join(root, entry.name),
+            { recursive: true },
+          );
+        }
+      }
+      const target = path.join(outside, 'exceptions.yml');
+      writeFileSync(
+        target,
+        'exceptions:\n  - check: pinned-uses\n    path: .github/workflows/ci.yml\n    reason: OUTSIDE_SECRET_42\n    expires: "2027-06-14"\n',
+      );
+      symlinkSync(target, path.join(root, 'conformance-exceptions.yml'));
+      const result = runConformance({
+        ...optionsFor(root, 'rust'),
+        strictness: 'enforce',
+        exceptions: 'conformance-exceptions.yml',
+      });
+      expect(
+        result.findings.some(
+          (item) =>
+            item.check === 'exceptions' &&
+            item.message.includes('exceptions file is a symlink; not read'),
+        ),
+      ).toBe(true);
+      expect(result.findings.some((item) => item.check === 'pinned-uses')).toBe(
+        true,
+      );
+      expect(result.excepted).toEqual([]);
+      expect(result.exitCode).toBe(1);
+      const serialized = [
+        result.markdown,
+        result.json,
+        ...result.annotations,
+      ].join('\n');
+      expect(serialized).not.toContain('OUTSIDE_SECRET_42');
+      expect(serialized).not.toContain(outside);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('exception validation and visibility', () => {
+  function writeEntry(
+    root: string,
+    entry: {
+      check?: string;
+      path?: string;
+      reason?: string;
+      expires?: string;
+    },
+  ): void {
+    const lines = [
+      'exceptions:',
+      '  - check: ' + (entry.check ?? 'pinned-uses'),
+    ];
+    if (entry.path !== undefined) {
+      lines.push(`    path: '${entry.path}'`);
+    }
+    if (entry.reason !== undefined) {
+      lines.push(`    reason: ${entry.reason}`);
+    }
+    if (entry.expires !== undefined) {
+      lines.push(`    expires: '${entry.expires}'`);
+    }
+    writeFileSync(
+      path.join(root, 'conformance-exceptions.yml'),
+      `${lines.join('\n')}\n`,
+    );
+  }
+
+  function runEntry(entry: Parameters<typeof writeEntry>[1]) {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      writeEntry(fixture.root, entry);
+      return {
+        fixture,
+        result: runConformance({
+          ...optionsFor(fixture.root, 'rust'),
+          strictness: 'enforce',
+          exceptions: 'conformance-exceptions.yml',
+        }),
+      };
+    } catch (error) {
+      fixture.cleanup();
+      throw error;
+    }
+  }
+
+  function expectEntryFailure(
+    entry: Parameters<typeof writeEntry>[1],
+    message: string,
+  ): void {
+    const run = runEntry(entry);
+    try {
+      expect(
+        run.result.findings.some(
+          (item) =>
+            item.check === 'exceptions' && item.message.includes(message),
+        ),
+      ).toBe(true);
+      expect(run.result.excepted).toEqual([]);
+      expect(run.result.exitCode).toBe(1);
+    } finally {
+      run.fixture.cleanup();
+    }
+  }
+
+  for (const glob of ['*', '**', '**/*']) {
+    test(`rejects match-everything glob ${glob}`, () => {
+      expectEntryFailure(
+        {
+          path: glob,
+          reason: 'Approved deviation.',
+          expires: '2027-06-14',
+        },
+        `path must name a concrete path or narrow glob, not ${glob}`,
+      );
+    });
+  }
+
+  for (const glob of [
+    '**/*.yml',
+    '.github/**',
+    '.github/workflows/**/*.yml',
+    '.github/*/ci.yml',
+    '*.yml',
+  ]) {
+    test(`rejects broad glob ${glob}`, () => {
+      expectEntryFailure(
+        {
+          path: glob,
+          reason: 'Approved deviation.',
+          expires: '2027-06-14',
+        },
+        `path must name a concrete path or narrow glob, not ${glob}`,
+      );
+    });
+  }
+
+  test('accepts a final-segment glob under a literal directory', () => {
+    const run = runEntry({
+      path: '.github/workflows/*.yml',
+      reason: 'Approved deviation.',
+      expires: '2027-06-14',
+    });
+    try {
+      expect(run.result.findings).toEqual([]);
+      expect(run.result.excepted).toHaveLength(1);
+      expect(run.result.exitCode).toBe(0);
+    } finally {
+      run.fixture.cleanup();
+    }
+  });
+
+  test('rejects duplicate check and path entries', () => {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      writeFileSync(
+        path.join(fixture.root, 'conformance-exceptions.yml'),
+        [
+          'exceptions:',
+          '  - check: pinned-uses',
+          "    path: '.github/workflows/ci.yml'",
+          '    reason: First approved deviation.',
+          "    expires: '2027-06-14'",
+          '  - check: pinned-uses',
+          "    path: '.github/workflows/ci.yml'",
+          '    reason: Duplicate approved deviation.',
+          "    expires: '2027-06-14'",
+          '',
+        ].join('\n'),
+      );
+      const result = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        strictness: 'enforce',
+        exceptions: 'conformance-exceptions.yml',
+      });
+      expect(
+        result.findings.some(
+          (item) =>
+            item.check === 'exceptions' &&
+            item.message.includes(
+              'entry 2 duplicates entry 1 for pinned-uses at .github/workflows/ci.yml',
+            ),
+        ),
+      ).toBe(true);
+      expect(result.excepted).toHaveLength(1);
+      expect(result.appliedExceptions).toHaveLength(1);
+      expect(result.exitCode).toBe(1);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('rejects bracket and brace globs', () => {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      writeFileSync(
+        path.join(fixture.root, 'conformance-exceptions.yml'),
+        [
+          'exceptions:',
+          '  - check: pinned-uses',
+          "    path: '.github/workflows/[ci].yml'",
+          '    reason: Approved deviation.',
+          "    expires: '2027-06-14'",
+          '  - check: pinned-uses',
+          "    path: '.github/workflows/{ci}.yml'",
+          '    reason: Approved deviation.',
+          "    expires: '2027-06-14'",
+          '',
+        ].join('\n'),
+      );
+      const result = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        strictness: 'enforce',
+        exceptions: 'conformance-exceptions.yml',
+      });
+      const messages = result.findings
+        .filter((item) => item.check === 'exceptions')
+        .map((item) => item.message);
+      expect(messages.some((message) => message.includes('[ci].yml'))).toBe(
+        true,
+      );
+      expect(messages.some((message) => message.includes('{ci}.yml'))).toBe(
+        true,
+      );
+      expect(result.excepted).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('rejects a parent-directory path', () => {
+    expectEntryFailure(
+      {
+        path: '../outside.yml',
+        reason: 'Approved deviation.',
+        expires: '2027-06-14',
+      },
+      'path must name a concrete path or narrow glob, not ../outside.yml',
+    );
+  });
+
+  test('rejects an absolute path', () => {
+    expectEntryFailure(
+      {
+        path: '/.github/workflows/ci.yml',
+        reason: 'Approved deviation.',
+        expires: '2027-06-14',
+      },
+      'path must name a concrete path or narrow glob, not /.github/workflows/ci.yml',
+    );
+  });
+
+  test('rejects a missing reason', () => {
+    expectEntryFailure(
+      {
+        path: '.github/workflows/ci.yml',
+        expires: '2027-06-14',
+      },
+      'missing required field(s): reason',
+    );
+  });
+
+  test('accepts expiry exactly 180 days after today', () => {
+    const run = runEntry({
+      path: '.github/workflows/ci.yml',
+      reason: 'Approved deviation.',
+      expires: '2027-06-14',
+    });
+    try {
+      expect(run.result.findings).toEqual([]);
+      expect(run.result.excepted).toHaveLength(1);
+      expect(run.result.exitCode).toBe(0);
+    } finally {
+      run.fixture.cleanup();
+    }
+  });
+
+  test('rejects expiry 181 days after today', () => {
+    expectEntryFailure(
+      {
+        path: '.github/workflows/ci.yml',
+        reason: 'Approved deviation.',
+        expires: '2027-06-15',
+      },
+      'expires 2027-06-15, more than 180 days after 2026-12-16; use 2027-06-14 or earlier',
+    );
+  });
+
+  test('rejects an expired entry', () => {
+    expectEntryFailure(
+      {
+        path: '.github/workflows/ci.yml',
+        reason: 'Approved deviation.',
+        expires: '2026-12-15',
+      },
+      'expired on 2026-12-15; remove or renew it',
+    );
+  });
+
+  test('rejects an unknown check', () => {
+    expectEntryFailure(
+      {
+        check: 'not-a-check',
+        path: '.github/workflows/ci.yml',
+        reason: 'Approved deviation.',
+        expires: '2027-06-14',
+      },
+      'uses unknown check id not-a-check',
+    );
+  });
+
+  test('rejects the exceptions check', () => {
+    expectEntryFailure(
+      {
+        check: 'exceptions',
+        path: 'conformance-exceptions.yml',
+        reason: 'Approved deviation.',
+        expires: '2027-06-14',
+      },
+      'must not use the exceptions check',
+    );
+  });
+
+  test('rejects a stale entry that matches nothing', () => {
+    expectEntryFailure(
+      {
+        path: '.github/workflows/other.yml',
+        reason: 'Approved deviation.',
+        expires: '2027-06-14',
+      },
+      'matches no finding; stale exception, remove it',
+    );
+  });
+
+  test('missing exceptions file fails enforce mode', () => {
+    const fixture = prepareBase('rust');
+    try {
+      const result = cli([
+        '--root',
+        fixture.root,
+        '--languages',
+        'rust',
+        '--release-kind',
+        'none',
+        '--license-policy',
+        'rust-dual',
+        '--strictness',
+        'enforce',
+        '--exceptions',
+        'missing.yml',
+      ]);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('exceptions file is missing');
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('applied exception emits a notice and is listed in markdown and JSON', () => {
+    const run = runEntry({
+      path: '.github/workflows/ci.yml',
+      reason: 'Approved deviation.',
+      expires: '2027-06-14',
+    });
+    try {
+      expect(run.result.findings).toEqual([]);
+      expect(run.result.excepted).toHaveLength(1);
+      expect(run.result.appliedExceptions).toEqual([
+        {
+          entry: 1,
+          check: 'pinned-uses',
+          path: '.github/workflows/ci.yml',
+          reason: 'Approved deviation.',
+          expires: '2027-06-14',
+          matched: 1,
+        },
+      ]);
+      expect(
+        run.result.annotations.some((line) =>
+          line.startsWith(
+            '::notice file=conformance-exceptions.yml,title=conformance/exceptions::entry 1 excepts 1 pinned-uses finding(s) under .github/workflows/ci.yml until 2027-06-14: Approved deviation.',
+          ),
+        ),
+      ).toBe(true);
+      expect(run.result.markdown).toContain('### Applied exceptions');
+      expect(run.result.markdown).toContain('Approved deviation.');
+      const json = JSON.parse(run.result.json) as {
+        exceptions?: unknown[];
+      };
+      expect(json.exceptions).toHaveLength(1);
+    } finally {
+      run.fixture.cleanup();
+    }
+  });
+
+  test('CLI with an empty exceptions argument exits zero', () => {
+    const fixture = prepareBase('rust');
+    try {
+      const result = cli([
+        '--root',
+        fixture.root,
+        '--languages',
+        'rust',
+        '--release-kind',
+        'none',
+        '--license-policy',
+        'rust-dual',
+        '--strictness',
+        'report',
+        '--exceptions',
+        '',
+      ]);
+      expect(result.status).toBe(0);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});
+
+describe('git inventory and cargo-deny policy', () => {
+  test('large git indexes stay in git mode and untracked lockfiles are findings', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'conformance-largegit-'));
+    try {
+      git(root, ['init', '-q']);
+      const emptyBlob = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
+      const rows: string[] = [];
+      for (let index = 0; index < 15000; index += 1) {
+        const name = `long/${'a'.repeat(80)}/${index.toString().padStart(5, '0')}-${'b'.repeat(40)}`;
+        rows.push(`100644 ${emptyBlob}\t${name}`);
+      }
+      execFileSync('git', ['-C', root, 'update-index', '--index-info'], {
+        input: `${rows.join('\n')}\n`,
+      });
+      writeFileSync(path.join(root, 'Cargo.lock'), 'version = 4\n');
+      const result = runConformance({
+        root,
+        languages: 'none',
+        releaseKind: 'none',
+        licensePolicy: 'ts-mit',
+        strictness: 'report',
+        today: '2026-12-16',
+      });
+      expect(result.notGit).toBe(false);
+      expect(
+        result.findings.some(
+          (item) =>
+            item.check === 'lockfiles' &&
+            item.path === 'Cargo.lock' &&
+            item.message.includes('exists but is not committed'),
+        ),
+      ).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('a failing git ls-files inside a work tree throws', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'conformance-badindex-'));
+    try {
+      git(root, ['init', '-q']);
+      writeFileSync(path.join(root, '.git/index'), 'corrupt index');
+      expect(() =>
+        runConformance({
+          root,
+          languages: 'none',
+          releaseKind: 'none',
+          licensePolicy: 'ts-mit',
+          strictness: 'report',
+          today: '2026-12-16',
+        }),
+      ).toThrow();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('cargo-deny advisory database location keys are ignored', () => {
+    const fixture = prepareBase('rust');
+    try {
+      const denyPath = path.join(fixture.root, 'deny.toml');
+      const text = readFileSync(denyPath, 'utf8').replace(
+        '[advisories]\n',
+        '[advisories]\ndb-path = "~/.cargo/advisory-db"\ndb-urls = ["https://github.com/rustsec/advisory-db"]\n',
+      );
+      writeFileSync(denyPath, text);
+      const result = runConformance(optionsFor(fixture.root, 'rust'));
+      expect(
+        result.findings.filter((item) => item.check === 'cargo-deny'),
+      ).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});
+
+describe('annotation edge cases', () => {
+  test('empty finding paths omit the file property', () => {
+    expect(
+      annotation(
+        { check: 'clippy', path: '', message: 'internal check error: boom' },
+        'enforce',
+      ),
+    ).toBe('::error title=conformance/clippy::internal check error: boom');
+  });
+});

@@ -1,0 +1,3 @@
+{
+  "extends": "@qntx/tsconfig/configs/strictest.json"
+}

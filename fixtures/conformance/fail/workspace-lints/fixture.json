@@ -1,0 +1,9 @@
+{
+  "base": "rust",
+  "expect": [
+    {
+      "path": "crates/demo/Cargo.toml",
+      "message": "workspace member must set [lints] workspace = true"
+    }
+  ]
+}

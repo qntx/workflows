@@ -1,0 +1,9 @@
+{
+  "base": "rust",
+  "expect": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "message": "is not pinned to a 40-character lowercase commit SHA"
+    }
+  ]
+}
