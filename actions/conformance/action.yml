@@ -1,0 +1,69 @@
+name: conformance
+description: Check repository conformance and write Markdown and JSON reports.
+inputs:
+  working-directory:
+    description: 'Working directory relative to GITHUB_WORKSPACE.'
+    required: false
+    default: '.'
+  languages:
+    description: 'Language checks to run: rust, typescript, both, or none.'
+    required: true
+  release-kind:
+    description: 'Release kind recorded in the report.'
+    required: false
+    default: 'none'
+  license-policy:
+    description: 'License policy: rust-dual, ts-mit, agpl-exception, or private-unreleased.'
+    required: true
+  strictness:
+    description: 'report annotates without failing; enforce fails on findings.'
+    required: false
+    default: 'report'
+  exceptions:
+    description: 'Exceptions YAML path relative to working-directory. Empty means none.'
+    required: false
+    default: ''
+  output-directory:
+    description: 'Directory for report.md and report.json. Empty disables file output.'
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Read pinned Bun version
+      id: data
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="$(jq -r '.toolchains.bun' "$GITHUB_ACTION_PATH/versions.json")"
+        if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::invalid Bun version in versions.json: ${version}"
+          exit 1
+        fi
+        echo "bun-version=${version}" >>"$GITHUB_OUTPUT"
+
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: ${{ steps.data.outputs.bun-version }}
+
+    - name: Run conformance
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        LANGUAGES: ${{ inputs.languages }}
+        RELEASE_KIND: ${{ inputs.release-kind }}
+        LICENSE_POLICY: ${{ inputs.license-policy }}
+        STRICTNESS: ${{ inputs.strictness }}
+        EXCEPTIONS: ${{ inputs.exceptions }}
+        OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
+      run: |
+        set -euo pipefail
+        bun "$GITHUB_ACTION_PATH/conformance.ts" \
+          --root "$WORKING_DIRECTORY" \
+          --languages "$LANGUAGES" \
+          --release-kind "$RELEASE_KIND" \
+          --license-policy "$LICENSE_POLICY" \
+          --strictness "$STRICTNESS" \
+          --exceptions "$EXCEPTIONS" \
+          --out "$OUTPUT_DIRECTORY"

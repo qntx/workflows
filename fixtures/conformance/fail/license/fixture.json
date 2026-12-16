@@ -1,0 +1,4 @@
+{
+  "base": "typescript",
+  "remove": ["LICENSE"]
+}

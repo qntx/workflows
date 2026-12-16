@@ -1,0 +1,17 @@
+{
+  "name": "fixture-conformance-typescript",
+  "private": true,
+  "type": "module",
+  "devEngines": {
+    "packageManager": {
+      "name": "bun",
+      "version": "1.4.5"
+    }
+  },
+  "devDependencies": {
+    "@qntx/oxfmt": "2.0.0",
+    "@qntx/oxlint": "2.0.0",
+    "@qntx/tsconfig": "1.0.1",
+    "typescript": "^7.0.2"
+  }
+}

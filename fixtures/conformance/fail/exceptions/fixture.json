@@ -1,0 +1,7 @@
+{
+  "base": "rust",
+  "args": {
+    "exceptions": "conformance-exceptions.yml",
+    "today": "2026-12-16"
+  }
+}

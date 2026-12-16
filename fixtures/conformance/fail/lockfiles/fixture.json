@@ -1,0 +1,4 @@
+{
+  "base": "typescript",
+  "untrack": ["bun.lockb"]
+}

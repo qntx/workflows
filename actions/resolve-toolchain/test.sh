@@ -2,6 +2,11 @@
 set -euo pipefail
 
 dir="$(cd "$(dirname "$0")" && pwd)"
+versions="$dir/../conformance/versions.json"
+bun_default="$(jq -er '.toolchains.bun' "$versions")"
+node_default="$(jq -er '.toolchains.node' "$versions")"
+python_default="$(jq -er '.toolchains.python' "$versions")"
+fuzz_default="$(jq -er '.toolchains["rust-nightly"]' "$versions")"
 fail=0
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
@@ -57,7 +62,7 @@ expect_fail_msg() {
 
 new_ws
 tool=bun
-expect_resolve 'bun default' '1.4.5' 'default' ''
+expect_resolve 'bun default' "$bun_default" 'default' ''
 
 new_ws
 tool=bun explicit='1.4.4'
@@ -102,7 +107,7 @@ tool=bun
 cat >"$ws/package.json" <<'JSON'
 {"packageManager":"npm@11.6.0"}
 JSON
-expect_resolve 'non-bun packageManager alone falls through to default' '1.4.5' 'default' ''
+expect_resolve 'non-bun packageManager alone falls through to default' "$bun_default" 'default' ''
 
 new_ws
 tool=node
@@ -111,7 +116,7 @@ expect_resolve 'node version file in ancestor' '26.13.0' '.node-version' '.node-
 
 new_ws
 tool=node
-expect_resolve 'node default' '26.15.0' 'default' ''
+expect_resolve 'node default' "$node_default" 'default' ''
 
 new_ws
 tool=python
@@ -120,18 +125,18 @@ expect_resolve 'python version file' '3.12' '.python-version' 'sub/.python-versi
 
 new_ws
 tool=python
-expect_resolve 'python default' '3.15.2' 'default' ''
+expect_resolve 'python default' "$python_default" 'default' ''
 
 new_ws
 tool=rust-fuzz
-printf '%s\n' 'nightly-2026-11-14' >"$ws/.github-nightly-placeholder"
+printf '%s\n' "$fuzz_default" >"$ws/.github-nightly-placeholder"
 mkdir -p "$ws/.github"
 mv "$ws/.github-nightly-placeholder" "$ws/.github/nightly-toolchain"
-expect_resolve 'fuzz nightly file' 'nightly-2026-11-14' '.github/nightly-toolchain' '.github/nightly-toolchain'
+expect_resolve 'fuzz nightly file' "$fuzz_default" '.github/nightly-toolchain' '.github/nightly-toolchain'
 
 new_ws
 tool=rust-fuzz
-expect_resolve 'fuzz default' 'nightly-2026-11-14' 'default' ''
+expect_resolve 'fuzz default' "$fuzz_default" 'default' ''
 
 new_ws
 tool=bun explicit='1.4.5;rm'
@@ -179,13 +184,13 @@ expect_fail_msg 'symlinked version file' 'must not be a symlink' \
   GITHUB_OUTPUT="$(mktemp "$root/badout8.XXXXXX")" GITHUB_STEP_SUMMARY="$(mktemp "$root/badsum8.XXXXXX")" bash "$dir/resolve.sh"
 
 script="$dir/resolve.sh"
-if grep -F "bun) DEFAULT_VERSION='1.4.5'" "$script" >/dev/null &&
-  grep -F "node) DEFAULT_VERSION='26.15.0'" "$script" >/dev/null &&
-  grep -F "python) DEFAULT_VERSION='3.15.2'" "$script" >/dev/null &&
-  grep -F "rust-fuzz) DEFAULT_VERSION='nightly-2026-11-14'" "$script" >/dev/null; then
-  echo 'ok exact defaults'
+if grep -F "bun) DEFAULT_VERSION='${bun_default}'" "$script" >/dev/null &&
+  grep -F "node) DEFAULT_VERSION='${node_default}'" "$script" >/dev/null &&
+  grep -F "python) DEFAULT_VERSION='${python_default}'" "$script" >/dev/null &&
+  grep -F "rust-fuzz) DEFAULT_VERSION='${fuzz_default}'" "$script" >/dev/null; then
+  echo 'ok exact defaults match actions/conformance/versions.json'
 else
-  echo 'FAIL exact defaults'
+  echo 'FAIL exact defaults differ from actions/conformance/versions.json'
   fail=1
 fi
 
