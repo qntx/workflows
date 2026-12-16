@@ -35,12 +35,12 @@ Owner-approved exceptions live in a YAML file in the caller, passed with the `ex
 ```yaml
 exceptions:
   - check: dependabot
-    path: fixtures/**
+    path: fixtures/example/Cargo.lock
     reason: Test fixtures are not shipped packages.
     expires: 2027-06-14
 ```
 
-Every entry requires non-empty `check`, `path`, `reason`, and `expires` strings. `check` must be a known check other than `exceptions`. `path` is repository-relative: no leading `/`, no `..` segment, no backslash, and only the `*`, `**`, and `?` wildcards. It must contain a literal character other than `*`, `?`, or `/`, so match-everything patterns such as `*`, `**`, `**/*`, `*/**`, and `?*` are invalid. `expires` is a valid `YYYY-MM-DD` date, may not already be expired, and may be at most 180 days after the run date (exactly 180 days is valid). Expired, malformed, over-long, unknown-check, and stale entries are `exceptions` findings and are not applied.
+Every entry requires non-empty `check`, `path`, `reason`, and `expires` strings. `check` must be a known check other than `exceptions`. `path` is repository-relative: no leading `/`, no `..` segment, no backslash, and no bracket, brace, or negation operators. A concrete path is valid. A glob is valid only when every directory segment is literal and only the final segment contains `*` or `?`; recursive `**` segments, wildcard directory segments, root-level globs, and match-everything patterns such as `*`, `**`, `**/*`, `*/**`, and `?*` are invalid. Duplicate `(check, path)` entries are invalid. `expires` is a valid `YYYY-MM-DD` date, may not already be expired, and may be at most 180 days after the run date (exactly 180 days is valid). Expired, malformed, over-long, unknown-check, duplicate, and stale entries are `exceptions` findings and are not applied.
 
 An applied exception is never silent: the run emits one notice annotation per entry, the summary has an `Applied exceptions` table with the entry, check, path, matched count, expiry, and reason, and `report.json` has a top-level `exceptions` array in addition to `results[].excepted`. A symlinked exceptions file is not read.
 

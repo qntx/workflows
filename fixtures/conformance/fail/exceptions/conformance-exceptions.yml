@@ -1,9 +1,9 @@
 exceptions:
   - check: dependabot
-    path: nothing/**
+    path: nothing/file
     reason: Expired test entry.
     expires: '2020-01-01'
   - check: not-a-check
-    path: nothing/**
+    path: nothing/file
     reason: Unknown test entry.
     expires: '2027-06-14'

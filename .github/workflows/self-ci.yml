@@ -286,6 +286,37 @@ jobs:
       packages: fixture-a fixture-b
       doc: true
 
+  e2e-setup-rust-stable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: $/actions/hardened-checkout
+      - name: Require no toolchain file
+        run: |
+          set -euo pipefail
+          [ ! -e fixtures/fuzz/rust-toolchain ]
+          [ ! -e fixtures/fuzz/rust-toolchain.toml ]
+      - name: Install stable fallback
+        id: setup
+        uses: $/actions/setup-rust
+        with:
+          working-directory: fixtures/fuzz
+          components: ''
+      - name: Assert stable toolchain
+        env:
+          TOOLCHAIN: ${{ steps.setup.outputs.toolchain }}
+        run: |
+          set -euo pipefail
+          case "$TOOLCHAIN" in
+            stable | stable-*) ;;
+            *)
+              echo "::error::setup-rust stable fallback resolved $TOOLCHAIN"
+              exit 1
+              ;;
+          esac
+
   e2e-bun:
     uses: $/.github/workflows/ci-bun.yml
     permissions:
@@ -1384,6 +1415,7 @@ jobs:
         e2e-rust,
         e2e-rust-minimal,
         e2e-rust-packages,
+        e2e-setup-rust-stable,
         e2e-rust-each-feature,
         e2e-bun,
         e2e-bun-rust,
@@ -1443,6 +1475,7 @@ jobs:
           || needs.e2e-rust.result != 'success'
           || needs.e2e-rust-minimal.result != 'success'
           || needs.e2e-rust-packages.result != 'success'
+          || needs.e2e-setup-rust-stable.result != 'success'
           || needs.e2e-rust-each-feature.result != 'success'
           || needs.e2e-bun.result != 'success'
           || needs.e2e-bun-rust.result != 'success'

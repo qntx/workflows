@@ -6,6 +6,8 @@ dir="$(cd "$(dirname "$0")" && pwd)"
 fail=0
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
+runner_temp="$(mktemp -d "$root/runner-temp.XXXXXX")"
+test_home="$(mktemp -d "$root/home.XXXXXX")"
 
 expect_out() {
   local label="$1" want="$2"
@@ -55,6 +57,8 @@ make_rustup_stub() {
   stub_bin="$(mktemp -d "$root/stub.XXXXXX")"
   rustup_log="$(mktemp "$root/rustup-log.XXXXXX")"
   rustup_pwd_log="$(mktemp "$root/rustup-pwd.XXXXXX")"
+  rustup_count="$(mktemp "$root/rustup-count.XXXXXX")"
+  rustc_log="$(mktemp "$root/rustc-log.XXXXXX")"
   cat >"$stub_bin/rustup" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$rustup_log"
@@ -65,14 +69,41 @@ fi
 if [ "\${RUSTUP_STUB_FAIL_DEFAULT:-0}" = "1" ] && [ "\${1:-}" = "default" ]; then
   exit 42
 fi
+if [ "\${RUSTUP_STUB_CHECKSUM_FAILS:-0}" -gt 0 ] && [ "\${1:-}" = "toolchain" ] && [ "\${2:-}" = "install" ]; then
+  count=0
+  if [ -s "$rustup_count" ]; then
+    count="\$(cat "$rustup_count")"
+  fi
+  count=\$((count + 1))
+  printf '%s\n' "\$count" >"$rustup_count"
+  if [ "\$count" -le "\${RUSTUP_STUB_CHECKSUM_FAILS:-0}" ]; then
+    printf '%s\n' "error: checksum failed for 'stub'" >&2
+    printf '%s\n' 'error: this is likely due to an ongoing update of the official release server' >&2
+    exit 1
+  fi
+fi
 exit 0
 EOF
   chmod +x "$stub_bin/rustup"
-  cat >"$stub_bin/rustc" <<'EOF'
+  cat >"$stub_bin/rustc" <<EOF
 #!/usr/bin/env bash
-echo 'rustc 1.94.0 (stub)'
+printf '%s\n' "\$*" >>"$rustc_log"
+release="\${RUSTC_STUB_RELEASE:-1.94.0}"
+case " \$* " in
+  *' --verbose '*)
+    printf 'rustc %s (stub)\nbinary: rustc\nrelease: %s\n' "\$release" "\$release"
+    ;;
+  *)
+    printf 'rustc %s (stub)\n' "\$release"
+    ;;
+esac
 EOF
   chmod +x "$stub_bin/rustc"
+  cat >"$stub_bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "$stub_bin/sleep"
   stub_path="$stub_bin:$PATH"
 }
 
@@ -82,18 +113,79 @@ install_input() {
   ICOMPONENTS="${3-}"
   ITARGETS="${4-}"
   IFAIL_DEFAULT=0
+  ICHECKSUM_FAILS=0
+  IRUSTC_RELEASE='1.94.0'
+  IRUNNER_OS='Linux'
+  IRUNNER_ARCH='X64'
+  IRUNNER_TEMP="$runner_temp"
+  ICARGO_HOME_SET=0
+  ICARGO_HOME_VALUE=''
+  IPATH_OVERRIDE=''
+  IGITHUB_PATH=''
 }
 
 run_install() {
-  env PATH="$stub_path" \
+  env_cmd=(env -u CARGO_HOME -u CARGO_REGISTRIES_CRATES_IO_PROTOCOL -u CARGO_HTTP_MULTIPLEXING)
+  if [ "${ICARGO_HOME_SET:-0}" = 1 ]; then
+    env_cmd+=("CARGO_HOME=$ICARGO_HOME_VALUE")
+  fi
+  path_value="$stub_path"
+  if [ -n "${IPATH_OVERRIDE:-}" ]; then
+    path_value="$IPATH_OVERRIDE"
+  fi
+  "${env_cmd[@]}" \
+    PATH="$path_value" \
     MODE="${IMODE:-stable}" \
     TOOLCHAIN="${ITOOLCHAIN-}" \
     WORK_DIR="$wd" \
     COMPONENTS="${ICOMPONENTS-}" \
     TARGETS="${ITARGETS-}" \
+    HOME="$test_home" \
+    USERPROFILE="$test_home" \
+    RUNNER_OS="$IRUNNER_OS" \
+    RUNNER_ARCH="$IRUNNER_ARCH" \
+    RUNNER_TEMP="$IRUNNER_TEMP" \
     GITHUB_ENV="${IENVFILE-}" \
+    GITHUB_PATH="$IGITHUB_PATH" \
     RUSTUP_STUB_FAIL_DEFAULT="${IFAIL_DEFAULT:-0}" \
+    RUSTUP_STUB_CHECKSUM_FAILS="$ICHECKSUM_FAILS" \
+    RUSTC_STUB_RELEASE="$IRUSTC_RELEASE" \
     bash "$dir/install.sh"
+}
+
+make_bootstrap_stub() {
+  boot_bin="$(mktemp -d "$root/boot.XXXXXX")"
+  curl_log="$(mktemp "$root/curl-log.XXXXXX")"
+  rustup_init_log="$(mktemp "$root/rustup-init-log.XXXXXX")"
+  cat >"$boot_bin/rustup-init" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$rustup_init_log"
+mkdir -p "\$CARGO_HOME/bin"
+cp "$stub_bin/rustup" "\$CARGO_HOME/bin/rustup"
+cp "$stub_bin/rustc" "\$CARGO_HOME/bin/rustc"
+EOF
+  chmod +x "$boot_bin/rustup-init"
+  cat >"$boot_bin/curl" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$curl_log"
+out=''
+while [ "\$#" -gt 0 ]; do
+  if [ "\$1" = --output ]; then
+    out="\$2"
+    shift 2
+  else
+    shift
+  fi
+done
+if [ -n "\$out" ]; then
+  cp "$boot_bin/rustup-init" "\$out"
+  chmod +x "\$out"
+else
+  bash "$boot_bin/rustup-init" --default-toolchain none -y
+  printf '%s\n' '# bootstrap already ran'
+fi
+EOF
+  chmod +x "$boot_bin/curl"
 }
 
 expect_log() {
@@ -176,8 +268,8 @@ envfile="$(mktemp "$root/env.XXXXXX")"
 install_input explicit 1.94 'rustfmt, clippy' 'wasm32-unknown-unknown'
 IENVFILE="$envfile"
 if run_install >/dev/null; then
-  expect_log 'explicit install argv' $'toolchain install 1.94 --profile minimal --no-self-update --component rustfmt --component clippy --target wasm32-unknown-unknown
-default 1.94' "$rustup_log"
+  expect_log 'explicit install argv' $'toolchain install 1.94 --profile minimal --no-self-update --component rustfmt --component clippy --target wasm32-unknown-unknown --force-non-host
+default 1.94 --force-non-host' "$rustup_log"
 else
   echo 'FAIL explicit install (expected ok)'
   fail=1
@@ -187,8 +279,8 @@ make_rustup_stub
 install_input stable
 IENVFILE="$envfile"
 if run_install >/dev/null; then
-  expect_log 'stable install argv' $'toolchain install stable --profile minimal --no-self-update
-default stable' "$rustup_log"
+  expect_log 'stable install argv' $'toolchain install stable --profile minimal --no-self-update --force-non-host
+default stable --force-non-host' "$rustup_log"
 else
   echo 'FAIL stable install (expected ok)'
   fail=1
@@ -198,8 +290,8 @@ make_rustup_stub
 install_input explicit nightly rustfmt
 IENVFILE="$envfile"
 if run_install >/dev/null; then
-  expect_log 'nightly component allows downgrade' $'toolchain install nightly --profile minimal --no-self-update --component rustfmt --allow-downgrade
-default nightly' "$rustup_log"
+  expect_log 'nightly component allows downgrade' $'toolchain install nightly --profile minimal --no-self-update --component rustfmt --allow-downgrade --force-non-host
+default nightly --force-non-host' "$rustup_log"
 else
   echo 'FAIL nightly install (expected ok)'
   fail=1
@@ -210,7 +302,7 @@ install_input file '' 'rustfmt, clippy' 'wasm32-unknown-unknown'
 IENVFILE="$envfile"
 if run_install >/dev/null; then
   expect_log 'file install argv' $'--version
-toolchain install
+toolchain install --force-non-host
 component add rustfmt clippy
 target add wasm32-unknown-unknown' "$rustup_log"
   install_cwd="$(sed -n '2p' "$rustup_pwd_log")"
@@ -255,14 +347,49 @@ expect_fail_msg 'targets charset @' 'targets charset' run_install
 install_input stable '' '' 'wasm32[x'
 expect_fail_msg 'targets charset [' 'targets charset' run_install
 
-expect_fail_msg 'missing rustup fails' 'rustup is required' env PATH='/usr/bin:/bin' MODE=stable TOOLCHAIN='' WORK_DIR="$wd" COMPONENTS='' TARGETS='' GITHUB_ENV='' bash "$dir/install.sh"
+make_rustup_stub
+make_bootstrap_stub
+install_input stable
+IPATH_OVERRIDE="$boot_bin:/usr/bin:/bin"
+IENVFILE="$(mktemp "$root/envboot.XXXXXX")"
+IGITHUB_PATH="$(mktemp "$root/pathboot.XXXXXX")"
+if run_install >/dev/null &&
+  grep -Fq 'https://sh.rustup.rs' "$curl_log" &&
+  [ "$(cat "$IGITHUB_PATH")" = "$test_home/.cargo/bin" ] &&
+  grep -q '^toolchain install stable ' "$rustup_log"; then
+  echo 'ok unix rustup bootstrap'
+else
+  echo 'FAIL unix rustup bootstrap'
+  fail=1
+fi
+
+make_rustup_stub
+make_bootstrap_stub
+install_input stable
+IRUNNER_OS='Windows'
+IRUNNER_ARCH='ARM64'
+ICARGO_HOME_SET=1
+ICARGO_HOME_VALUE="$root/win-cargo"
+IPATH_OVERRIDE="$boot_bin:/usr/bin:/bin"
+IENVFILE="$(mktemp "$root/envbootwin.XXXXXX")"
+IGITHUB_PATH="$(mktemp "$root/pathbootwin.XXXXXX")"
+if run_install >/dev/null &&
+  grep -Fq 'https://win.rustup.rs/aarch64' "$curl_log" &&
+  [ "$(cat "$rustup_init_log")" = '--default-toolchain none --no-modify-path -y' ] &&
+  [ "$(cat "$IGITHUB_PATH")" = "${ICARGO_HOME_VALUE}\\bin" ] &&
+  grep -q '^toolchain install stable ' "$rustup_log"; then
+  echo 'ok windows rustup bootstrap'
+else
+  echo 'FAIL windows rustup bootstrap'
+  fail=1
+fi
 
 make_rustup_stub
 install_input stable
 envfile_unset="$(mktemp "$root/envunset.XXXXXX")"
 IENVFILE="$envfile_unset"
-if run_install >/dev/null && [ "$(cat "$envfile_unset")" = $'CARGO_INCREMENTAL=0
-CARGO_TERM_COLOR=always' ]; then
+want_env="CARGO_HOME=${test_home}/.cargo"$'\n'"CARGO_INCREMENTAL=0"$'\n'"CARGO_TERM_COLOR=always"
+if run_install >/dev/null && [ "$(cat "$envfile_unset")" = "$want_env" ]; then
   echo 'ok cargo env defaults written when unset'
 else
   echo "FAIL cargo env defaults: $(cat "$envfile_unset")"
@@ -279,10 +406,94 @@ else
   env_rc=1
 fi
 unset CARGO_INCREMENTAL CARGO_TERM_COLOR
-if [ "$env_rc" -eq 0 ] && [ ! -s "$envfile_set" ]; then
+if [ "$env_rc" -eq 0 ] && [ "$(cat "$envfile_set")" = "CARGO_HOME=${test_home}/.cargo" ]; then
   echo 'ok cargo env defaults not overwritten'
 else
   echo "FAIL cargo env overwrite: $(cat "$envfile_set")"
+  fail=1
+fi
+
+make_rustup_stub
+install_input stable
+ICARGO_HOME_SET=1
+ICARGO_HOME_VALUE="$root/custom-cargo"
+IENVFILE="$(mktemp "$root/envcargo.XXXXXX")"
+if run_install >/dev/null && [ "$(sed -n '1p' "$IENVFILE")" = "CARGO_HOME=$ICARGO_HOME_VALUE" ]; then
+  echo 'ok existing cargo home exported'
+else
+  echo 'FAIL existing cargo home exported'
+  fail=1
+fi
+
+make_rustup_stub
+install_input stable
+ICHECKSUM_FAILS=2
+IENVFILE="$(mktemp "$root/envretry.XXXXXX")"
+if retry_out="$(run_install 2>&1)"; then
+  install_count="$(grep -c '^toolchain install stable ' "$rustup_log" || true)"
+  retry_count="$(printf '%s\n' "$retry_out" | grep -c 'Retrying rustup toolchain install' || true)"
+  if [ "$install_count" -eq 3 ] && [ "$retry_count" -eq 2 ]; then
+    echo 'ok checksum race retries install'
+  else
+    echo "FAIL checksum retry counts: installs=$install_count retries=$retry_count"
+    fail=1
+  fi
+else
+  echo "FAIL checksum retry install: $retry_out"
+  fail=1
+fi
+
+make_rustup_stub
+install_input explicit 1.68.0 rustfmt
+IRUSTC_RELEASE='1.68.0'
+IRUNNER_TEMP="$(mktemp -d "$root/rt68.XXXXXX")"
+IENVFILE="$(mktemp "$root/env68.XXXXXX")"
+if run_install >/dev/null &&
+  grep -q '^CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse$' "$IENVFILE" &&
+  [ -f "$IRUNNER_TEMP/.implicit_cargo_registries_crates_io_protocol" ]; then
+  echo 'ok rust 1.68 uses sparse registry'
+else
+  echo 'FAIL rust 1.68 sparse registry'
+  fail=1
+fi
+
+make_rustup_stub
+install_input explicit 1.66.0 rustfmt
+IRUSTC_RELEASE='1.66.0'
+IRUNNER_TEMP="$(mktemp -d "$root/rt66.XXXXXX")"
+IENVFILE="$(mktemp "$root/env66.XXXXXX")"
+if run_install >/dev/null &&
+  grep -q '^CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git$' "$IENVFILE" &&
+  [ -f "$IRUNNER_TEMP/.implicit_cargo_registries_crates_io_protocol" ]; then
+  echo 'ok rust 1.66 uses git registry'
+else
+  echo 'FAIL rust 1.66 git registry'
+  fail=1
+fi
+
+make_rustup_stub
+install_input explicit 1.70.0 rustfmt
+IRUSTC_RELEASE='1.70.0'
+IRUNNER_TEMP="$(mktemp -d "$root/rt70.XXXXXX")"
+IENVFILE="$(mktemp "$root/env70.XXXXXX")"
+if run_install >/dev/null &&
+  grep -q '^CARGO_HTTP_MULTIPLEXING=false$' "$IENVFILE"; then
+  echo 'ok rust 1.70 disables curl multiplexing'
+else
+  echo 'FAIL rust 1.70 curl multiplexing'
+  fail=1
+fi
+
+make_rustup_stub
+install_input file
+IRUSTC_RELEASE='1.71.1'
+IRUNNER_TEMP="$(mktemp -d "$root/rt71.XXXXXX")"
+IENVFILE="$(mktemp "$root/env71.XXXXXX")"
+if run_install >/dev/null &&
+  grep -q '^CARGO_HTTP_MULTIPLEXING=false$' "$IENVFILE"; then
+  echo 'ok file-mode rust 1.71 disables curl multiplexing'
+else
+  echo 'FAIL file-mode rust 1.71 curl multiplexing'
   fail=1
 fi
 

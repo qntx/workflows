@@ -60,6 +60,18 @@ function narrowPath(glob: string): boolean {
   ) {
     return false;
   }
+  const segments = glob.split('/');
+  if (segments.includes('**')) {
+    return false;
+  }
+  const directories = segments.slice(0, -1);
+  if (directories.some((segment) => /[*?]/.test(segment))) {
+    return false;
+  }
+  const filename = segments.at(-1) ?? '';
+  if (segments.length === 1 && /[*?]/.test(filename)) {
+    return false;
+  }
   return /[^*?/]/.test(glob);
 }
 
@@ -136,6 +148,7 @@ export function applyExceptions(
 
   const exceptionFindings: Finding[] = [];
   const validEntries: ExceptionEntry[] = [];
+  const seenEntries = new Map<string, number>();
   for (const [index, entry] of parsed.exceptions.entries()) {
     const label = `entry ${index + 1}`;
     if (!isRecord(entry)) {
@@ -219,6 +232,19 @@ export function applyExceptions(
       );
       continue;
     }
+    const key = `${check}\0${glob}`;
+    const firstIndex = seenEntries.get(key);
+    if (firstIndex !== undefined) {
+      exceptionFindings.push(
+        finding(
+          'exceptions',
+          displayPath,
+          `${label} duplicates entry ${firstIndex + 1} for ${check} at ${glob}`,
+        ),
+      );
+      continue;
+    }
+    seenEntries.set(key, index);
     validEntries.push({
       check: check as CheckId,
       path: glob,

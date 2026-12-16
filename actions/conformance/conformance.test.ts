@@ -902,6 +902,80 @@ describe('exception validation and visibility', () => {
     });
   }
 
+  for (const glob of [
+    '**/*.yml',
+    '.github/**',
+    '.github/workflows/**/*.yml',
+    '.github/*/ci.yml',
+    '*.yml',
+  ]) {
+    test(`rejects broad glob ${glob}`, () => {
+      expectEntryFailure(
+        {
+          path: glob,
+          reason: 'Approved deviation.',
+          expires: '2027-06-14',
+        },
+        `path must name a concrete path or narrow glob, not ${glob}`,
+      );
+    });
+  }
+
+  test('accepts a final-segment glob under a literal directory', () => {
+    const run = runEntry({
+      path: '.github/workflows/*.yml',
+      reason: 'Approved deviation.',
+      expires: '2027-06-14',
+    });
+    try {
+      expect(run.result.findings).toEqual([]);
+      expect(run.result.excepted).toHaveLength(1);
+      expect(run.result.exitCode).toBe(0);
+    } finally {
+      run.fixture.cleanup();
+    }
+  });
+
+  test('rejects duplicate check and path entries', () => {
+    const fixture = prepareFixture('pinned-uses');
+    try {
+      writeFileSync(
+        path.join(fixture.root, 'conformance-exceptions.yml'),
+        [
+          'exceptions:',
+          '  - check: pinned-uses',
+          "    path: '.github/workflows/ci.yml'",
+          '    reason: First approved deviation.',
+          "    expires: '2027-06-14'",
+          '  - check: pinned-uses',
+          "    path: '.github/workflows/ci.yml'",
+          '    reason: Duplicate approved deviation.',
+          "    expires: '2027-06-14'",
+          '',
+        ].join('\n'),
+      );
+      const result = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        strictness: 'enforce',
+        exceptions: 'conformance-exceptions.yml',
+      });
+      expect(
+        result.findings.some(
+          (item) =>
+            item.check === 'exceptions' &&
+            item.message.includes(
+              'entry 2 duplicates entry 1 for pinned-uses at .github/workflows/ci.yml',
+            ),
+        ),
+      ).toBe(true);
+      expect(result.excepted).toHaveLength(1);
+      expect(result.appliedExceptions).toHaveLength(1);
+      expect(result.exitCode).toBe(1);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
   test('rejects bracket and brace globs', () => {
     const fixture = prepareFixture('pinned-uses');
     try {
