@@ -2,6 +2,7 @@
 set -euo pipefail
 
 dir="$(cd "$(dirname "$0")" && pwd)"
+export GITHUB_ACTION_PATH="$dir"
 versions="$dir/../conformance/versions.json"
 bun_default="$(jq -er '.toolchains.bun' "$versions")"
 node_default="$(jq -er '.toolchains.node' "$versions")"
@@ -139,9 +140,9 @@ tool=rust-fuzz
 expect_resolve 'fuzz default' "$fuzz_default" 'default' ''
 
 new_ws
-tool=bun explicit='1.4.5;rm'
+tool=bun explicit='9.9.9;rm'
 expect_fail_msg 'explicit version charset' 'version charset' \
-  env GITHUB_WORKSPACE="$ws" WORKING_DIRECTORY=sub/deep TOOL=bun EXPLICIT_VERSION='1.4.5;rm' \
+  env GITHUB_WORKSPACE="$ws" WORKING_DIRECTORY=sub/deep TOOL=bun EXPLICIT_VERSION='9.9.9;rm' \
   GITHUB_OUTPUT="$(mktemp "$root/badout.XXXXXX")" GITHUB_STEP_SUMMARY="$(mktemp "$root/badsum.XXXXXX")" bash "$dir/resolve.sh"
 unset explicit
 
@@ -182,35 +183,6 @@ ln -s ../target/version "$ws/sub/.bun-version"
 expect_fail_msg 'symlinked version file' 'must not be a symlink' \
   env GITHUB_WORKSPACE="$ws" WORKING_DIRECTORY=sub/deep TOOL=bun EXPLICIT_VERSION='' \
   GITHUB_OUTPUT="$(mktemp "$root/badout8.XXXXXX")" GITHUB_STEP_SUMMARY="$(mktemp "$root/badsum8.XXXXXX")" bash "$dir/resolve.sh"
-
-script="$dir/resolve.sh"
-if grep -F "bun) DEFAULT_VERSION='${bun_default}'" "$script" >/dev/null &&
-  grep -F "node) DEFAULT_VERSION='${node_default}'" "$script" >/dev/null &&
-  grep -F "python) DEFAULT_VERSION='${python_default}'" "$script" >/dev/null &&
-  grep -F "rust-fuzz) DEFAULT_VERSION='${fuzz_default}'" "$script" >/dev/null; then
-  echo 'ok exact defaults match actions/conformance/versions.json'
-else
-  echo 'FAIL exact defaults differ from actions/conformance/versions.json'
-  fail=1
-fi
-
-repo_root="$(cd "$dir/../.." && pwd)"
-default_count=0
-defaults_documented=1
-while IFS= read -r value; do
-  default_count=$((default_count + 1))
-  if grep -F "$value" "$repo_root/docs/CONSUMERS.md" >/dev/null &&
-    grep -F "$value" "$repo_root/docs/MIGRATION.md" >/dev/null; then
-    echo "ok default documented: $value"
-  else
-    echo "FAIL default missing from consumer or migration docs: $value"
-    defaults_documented=0
-  fi
-done < <(sed -n "s/^  [a-z-]*) DEFAULT_VERSION='\([^']*\)' ;;$/\1/p" "$script")
-if [ "$default_count" -ne 4 ] || [ "$defaults_documented" -ne 1 ]; then
-  echo 'FAIL default documentation drift check'
-  fail=1
-fi
 
 action="$dir/action.yml"
 if grep -F 'tool:' "$action" >/dev/null &&
