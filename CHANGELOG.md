@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ci-conformance.yml`: the new `readme-style` check enforces the mechanical organization README house style: a root `README.md`, a non-empty level-one `# <name>` first heading with only blank space and HTML comments before it, no level-two section other than `## License`, both QuantX footer lines, and consistency between the `## License` section and root `LICENSE*` files. Wording quality, sentence count, and the logo link line remain deliberately unchecked.
+- `ci-conformance.yml`: the new `readme-style` check enforces the mechanical organization README house style: a root `README.md` beginning with the `<!-- markdownlint-disable MD033 MD041 -->` sentinel, a non-empty level-one `# <name>` first heading with only blank space and HTML comments before it, no level-two section other than `## License`, no headings below level two and no second level-one heading, the exact QuantX footer block ending the file (only blank space and HTML comments may follow), and consistency between the `## License` section and root `LICENSE*` files. The workflow derives the repository name and visibility from the workflow context so the check also enforces the exact `# <name>` title and the `project.` versus `open-source project.` footer variant; direct `actions/conformance` runs opt in with `--repository-name` and `--repository-visibility`. Wording quality, sentence count, and `## License` body wording remain deliberately unchecked.
 
 ### Fixed
 

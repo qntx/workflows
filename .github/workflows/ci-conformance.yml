@@ -76,6 +76,8 @@ jobs:
           license-policy: ${{ inputs.license-policy }}
           strictness: ${{ inputs.strictness }}
           exceptions: ${{ inputs.exceptions }}
+          repository-name: ${{ inputs.working-directory == '.' && github.event.repository.name || '' }}
+          repository-visibility: ${{ github.event.repository.private == true && 'private' || (github.event.repository.private == false && 'public' || '') }}
           output-directory: ${{ runner.temp }}/conformance
 
       - name: Compute report artifact name

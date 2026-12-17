@@ -380,7 +380,12 @@ describe('readme-style house rules', () => {
       const text = readFileSync(readmePath, 'utf8');
       writeFileSync(
         readmePath,
-        `<!--\n## Usage\n-->\n\n${text}\n\`\`\`markdown\n## Usage\n\`\`\`\n`,
+        text
+          .replace(
+            '# fixture-conformance-typescript',
+            '<!--\n## Usage\n-->\n\n# fixture-conformance-typescript',
+          )
+          .replace('## License', '```markdown\n## Usage\n```\n\n## License'),
       );
       expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
     } finally {
@@ -468,7 +473,10 @@ describe('readme-style house rules', () => {
     try {
       const readmePath = path.join(fixture.root, 'README.md');
       const text = readFileSync(readmePath, 'utf8');
-      writeFileSync(readmePath, `${text}\n<div>\n## Usage\n</div>\n`);
+      writeFileSync(
+        readmePath,
+        text.replace('## License', '<div>\n## Usage\n</div>\n\n## License'),
+      );
       expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
     } finally {
       fixture.cleanup();
@@ -552,13 +560,23 @@ describe('readme-style house rules', () => {
         'text <!-- note\n--> A **[QuantX](https://qntx.org)** open-source project.',
       );
       writeFileSync(readmePath, text);
-      expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
+      const messages = readmeMessages(fixture.root, 'typescript');
+      expect(
+        messages.some((message) =>
+          message.includes('missing QuantX footer line'),
+        ),
+      ).toBe(false);
+      expect(
+        messages.some((message) =>
+          message.includes('the QuantX footer must be the exact block'),
+        ),
+      ).toBe(true);
     } finally {
       fixture.cleanup();
     }
   });
 
-  test('accepts a trailing inline comment on the footer line', () => {
+  test('reports a trailing inline comment on the footer line', () => {
     const fixture = prepareBase('typescript');
     try {
       const readmePath = path.join(fixture.root, 'README.md');
@@ -567,9 +585,251 @@ describe('readme-style house rules', () => {
         'A **[QuantX](https://qntx.org)** open-source project. <!-- note -->',
       );
       writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'the QuantX footer must be the exact block --- / <div align="center"> / the A **[QuantX](https://qntx.org)** project. line / the qntx.svg logo link / Code is law. We write both. / </div> as the last content of the file; only blank space and HTML comments may follow it',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a missing markdownlint sentinel', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '<!-- markdownlint-disable MD033 MD041 -->\n\n',
+        '',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'the first line must be the markdownlint sentinel <!-- markdownlint-disable MD033 MD041 -->',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a sentinel that is not the first line', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '<!-- markdownlint-disable MD033 MD041 -->\n\n',
+        '',
+      );
+      writeFileSync(
+        readmePath,
+        `${text}\n<!-- markdownlint-disable MD033 MD041 -->\n`,
+      );
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'the first line must be the markdownlint sentinel <!-- markdownlint-disable MD033 MD041 -->',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a level-three section', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        '### Install\n\nInstall details belong in docs.\n\n## License',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'level-three section ### Install is not allowed; the house style permits no headings below level two',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports an additional level-one heading', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        '# Another title\n\n## License',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'level-one heading # Another title is not allowed; the # <name> title is the only level-one heading',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports an additional setext level-one heading', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        'Another title\n=============\n\n## License',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'level-one section Another title (a setext heading) is not allowed; the # <name> title is the only level-one heading',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a title that does not match the repository name', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const messages = runConformance({
+        ...optionsFor(fixture.root, 'typescript'),
+        repositoryName: 'some-other-repo',
+      })
+        .findings.filter((item) => item.check === 'readme-style')
+        .map((item) => item.message);
+      expect(messages).toContain(
+        'the # fixture-conformance-typescript title does not match the repository name; the standard requires # some-other-repo',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('accepts a title matching the repository name', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const messages = runConformance({
+        ...optionsFor(fixture.root, 'typescript'),
+        repositoryName: 'fixture-conformance-typescript',
+      })
+        .findings.filter((item) => item.check === 'readme-style')
+        .map((item) => item.message);
+      expect(messages).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a footer missing the <div align="center"> line', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '<div align="center">\n\n',
+        '',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'the QuantX footer must be the exact block --- / <div align="center"> / the A **[QuantX](https://qntx.org)** project. line / the qntx.svg logo link / Code is law. We write both. / </div> as the last content of the file; only blank space and HTML comments may follow it',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a footer missing the logo link line', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '<a href="https://qntx.org"><img alt="QuantX" width="369" src="https://raw.githubusercontent.com/qntx/.github/main/profile/qntx.svg" /></a>\n\n',
+        '',
+      );
+      writeFileSync(readmePath, text);
+      const messages = readmeMessages(fixture.root, 'typescript');
+      expect(
+        messages.some((message) =>
+          message.includes('the QuantX footer must be the exact block'),
+        ),
+      ).toBe(true);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports content after the footer', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8');
+      writeFileSync(readmePath, `${text}\nSome trailing paragraph.\n`);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'the QuantX footer must be the exact block --- / <div align="center"> / the A **[QuantX](https://qntx.org)** project. line / the qntx.svg logo link / Code is law. We write both. / </div> as the last content of the file; only blank space and HTML comments may follow it',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('accepts trailing HTML comments after the footer', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8');
+      writeFileSync(
+        readmePath,
+        `${text}\n<!-- vale Std.Usage.FirstPersonPlural = YES -->\n`,
+      );
       expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
     } finally {
       fixture.cleanup();
+    }
+  });
+
+  test('reports the public footer variant in a private repository', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const messages = runConformance({
+        ...optionsFor(fixture.root, 'typescript'),
+        repositoryVisibility: 'private',
+      })
+        .findings.filter((item) => item.check === 'readme-style')
+        .map((item) => item.message);
+      expect(messages).toContain(
+        'the QuantX footer line must read A **[QuantX](https://qntx.org)** project. in a private repository',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports the private footer variant in a public repository', () => {
+    const fixture = prepareBase('rust');
+    try {
+      const messages = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        repositoryVisibility: 'public',
+      })
+        .findings.filter((item) => item.check === 'readme-style')
+        .map((item) => item.message);
+      expect(messages).toContain(
+        'the QuantX footer line must read A **[QuantX](https://qntx.org)** open-source project. in a public repository',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('accepts the matching footer variant for each visibility', () => {
+    for (const [base, visibility] of [
+      ['typescript', 'public'],
+      ['rust', 'private'],
+    ] as const) {
+      const fixture = prepareBase(base);
+      try {
+        const messages = runConformance({
+          ...optionsFor(fixture.root, base),
+          repositoryVisibility: visibility,
+        })
+          .findings.filter((item) => item.check === 'readme-style')
+          .map((item) => item.message);
+        expect(messages).toEqual([]);
+      } finally {
+        fixture.cleanup();
+      }
     }
   });
 });

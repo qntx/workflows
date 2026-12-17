@@ -137,6 +137,8 @@ export function buildJson(input: {
         'license-policy': input.options.licensePolicy,
         strictness: input.options.strictness,
         exceptions: input.options.exceptions ?? '',
+        'repository-name': input.options.repositoryName ?? '',
+        'repository-visibility': input.options.repositoryVisibility ?? '',
         out: input.options.out ?? '',
         today: input.options.today,
       },

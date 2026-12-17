@@ -23,6 +23,14 @@ inputs:
     description: 'Exceptions YAML path relative to working-directory. Empty means none.'
     required: false
     default: ''
+  repository-name:
+    description: 'Repository name the # <name> README title must match. Empty skips the exact-title check.'
+    required: false
+    default: ''
+  repository-visibility:
+    description: 'Repository visibility: public or private. Selects the required QuantX footer variant. Empty accepts either variant.'
+    required: false
+    default: ''
   output-directory:
     description: 'Directory for report.md and report.json. Empty disables file output.'
     required: false
@@ -56,6 +64,8 @@ runs:
         LICENSE_POLICY: ${{ inputs.license-policy }}
         STRICTNESS: ${{ inputs.strictness }}
         EXCEPTIONS: ${{ inputs.exceptions }}
+        REPOSITORY_NAME: ${{ inputs.repository-name }}
+        REPOSITORY_VISIBILITY: ${{ inputs.repository-visibility }}
         OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
       run: |
         set -euo pipefail
@@ -66,4 +76,6 @@ runs:
           --license-policy "$LICENSE_POLICY" \
           --strictness "$STRICTNESS" \
           --exceptions "$EXCEPTIONS" \
+          --repository-name "$REPOSITORY_NAME" \
+          --repository-visibility "$REPOSITORY_VISIBILITY" \
           --out "$OUTPUT_DIRECTORY"

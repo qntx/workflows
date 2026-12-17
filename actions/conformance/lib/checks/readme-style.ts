@@ -27,6 +27,51 @@ const CLOSE_TAG_ALONE = /^<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>[ \t]*$/;
 const SETEXT_UNDERLINE = /^(=+|-+)[ \t]*$/;
 const THEMATIC_BREAK = /^(?:\*[ \t]*){3,}$|^(?:_[ \t]*){3,}$|^(?:-[ \t]*){3,}$/;
 const LIST_ITEM = /^(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)/;
+const MARKDOWNLINT_SENTINEL = '<!-- markdownlint-disable MD033 MD041 -->';
+const LEVEL_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+const QUANTX_LINE =
+  /^A \*\*\[QuantX\]\(https:\/\/qntx\.org\)\*\* (?:open-source )?project\.$/;
+const LOGO_LINE =
+  '<a href="https://qntx.org"><img alt="QuantX" width="369" src="https://raw.githubusercontent.com/qntx/.github/main/profile/qntx.svg" /></a>';
+
+function footerBlock(variant: 'project' | 'open-source project'): string[] {
+  return [
+    '---',
+    '',
+    '<div align="center">',
+    '',
+    `A **[QuantX](https://qntx.org)** ${variant}.`,
+    '',
+    LOGO_LINE,
+    '',
+    'Code is law. We write both.',
+    '',
+    '</div>',
+  ];
+}
+
+function lastContentEnd(lines: string[]): number {
+  let end = lines.length;
+  while (end > 0) {
+    const line = (lines[end - 1] ?? '').trim();
+    if (line === '') {
+      end -= 1;
+      continue;
+    }
+    if (line.endsWith('-->')) {
+      let open = end - 1;
+      while (open > 0 && !(lines[open] ?? '').includes('<!--')) {
+        open -= 1;
+      }
+      if ((lines[open] ?? '').includes('<!--')) {
+        end = open;
+        continue;
+      }
+    }
+    break;
+  }
+  return end;
+}
 
 function indentWidth(line: string): number {
   let column = 0;
@@ -353,6 +398,15 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
   const scanned = scanMarkdown(lines);
   const headings = scanned.headings;
   const findings: Finding[] = [];
+  if ((lines[0] ?? '') !== MARKDOWNLINT_SENTINEL) {
+    findings.push(
+      finding(
+        'readme-style',
+        path,
+        `the first line must be the markdownlint sentinel ${MARKDOWNLINT_SENTINEL}`,
+      ),
+    );
+  }
   const firstHeading = headings[0];
   if (
     firstHeading === undefined ||
@@ -378,6 +432,45 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
         'content precedes the # <name> title; only HTML comments may appear before it',
       ),
     );
+  }
+  if (
+    title !== undefined &&
+    ctx.repositoryName !== undefined &&
+    ctx.repositoryName !== '' &&
+    title.text !== ctx.repositoryName
+  ) {
+    findings.push(
+      finding(
+        'readme-style',
+        path,
+        `the # ${title.text} title does not match the repository name; the standard requires # ${ctx.repositoryName}`,
+      ),
+    );
+  }
+
+  for (const heading of headings) {
+    if (heading === title) {
+      continue;
+    }
+    if (heading.level === 1) {
+      findings.push(
+        finding(
+          'readme-style',
+          path,
+          heading.atx
+            ? `level-one heading # ${heading.text} is not allowed; the # <name> title is the only level-one heading`
+            : `level-one section ${heading.text} (a setext heading) is not allowed; the # <name> title is the only level-one heading`,
+        ),
+      );
+    } else if (heading.level >= 3) {
+      findings.push(
+        finding(
+          'readme-style',
+          path,
+          `level-${LEVEL_WORDS[heading.level] ?? heading.level} section ${'#'.repeat(heading.level)} ${heading.text} is not allowed; the house style permits no headings below level two`,
+        ),
+      );
+    }
   }
 
   const levelTwo = headings.filter((heading) => heading.level === 2);
@@ -410,13 +503,8 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
   }
 
   const trimmed = scanned.contentLines.map((line) => line.trim());
-  if (
-    !trimmed.some((line) =>
-      /^A \*\*\[QuantX\]\(https:\/\/qntx\.org\)\*\* (?:open-source )?project\.$/.test(
-        line,
-      ),
-    )
-  ) {
+  const quantxLine = trimmed.find((line) => QUANTX_LINE.test(line));
+  if (quantxLine === undefined) {
     findings.push(
       finding(
         'readme-style',
@@ -431,6 +519,43 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
         'readme-style',
         path,
         'missing QuantX footer line: Code is law. We write both.',
+      ),
+    );
+  }
+
+  const visibility = ctx.repositoryVisibility;
+  const variant = visibility === 'private' ? 'project' : 'open-source project';
+  const expectedLine = `A **[QuantX](https://qntx.org)** ${variant}.`;
+  if (
+    quantxLine !== undefined &&
+    visibility !== undefined &&
+    quantxLine !== expectedLine
+  ) {
+    findings.push(
+      finding(
+        'readme-style',
+        path,
+        `the QuantX footer line must read ${expectedLine} in a ${visibility} repository`,
+      ),
+    );
+  }
+
+  const end = lastContentEnd(lines);
+  const footer = footerBlock(variant);
+  const tail = lines.slice(Math.max(0, end - footer.length), end);
+  const footerMatches =
+    tail.length === footer.length &&
+    footer.every((expected, index) =>
+      index === 4
+        ? QUANTX_LINE.test((tail[index] ?? '').trim())
+        : (tail[index] ?? '') === expected,
+    );
+  if (!footerMatches) {
+    findings.push(
+      finding(
+        'readme-style',
+        path,
+        'the QuantX footer must be the exact block --- / <div align="center"> / the A **[QuantX](https://qntx.org)** project. line / the qntx.svg logo link / Code is law. We write both. / </div> as the last content of the file; only blank space and HTML comments may follow it',
       ),
     );
   }
