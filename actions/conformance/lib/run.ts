@@ -75,6 +75,8 @@ export function runConformance(options: ConformanceOptions): ConformanceResult {
     versions,
     templates,
     licensePolicy: options.licensePolicy,
+    repositoryName: options.repositoryName,
+    repositoryVisibility: options.repositoryVisibility,
   };
   const rawFindings: Finding[] = [];
   for (const check of CHECK_IDS) {

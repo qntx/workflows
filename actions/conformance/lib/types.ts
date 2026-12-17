@@ -23,6 +23,7 @@ export type ReleaseKind =
   'none' | 'npm' | 'pypi' | 'crates' | 'binary' | 'container' | 'application';
 export type LicensePolicy =
   'rust-dual' | 'ts-mit' | 'agpl-exception' | 'private-unreleased';
+export type RepositoryVisibility = 'public' | 'private';
 export type Strictness = 'report' | 'enforce';
 
 export interface ConformanceOptions {
@@ -32,6 +33,8 @@ export interface ConformanceOptions {
   licensePolicy: LicensePolicy;
   strictness: Strictness;
   exceptions?: string;
+  repositoryName?: string;
+  repositoryVisibility?: RepositoryVisibility;
   out?: string;
   today?: string;
 }
@@ -97,6 +100,8 @@ export interface CheckContext {
     lints: unknown;
   };
   licensePolicy: LicensePolicy;
+  repositoryName?: string;
+  repositoryVisibility?: RepositoryVisibility;
 }
 
 export interface AppliedException {

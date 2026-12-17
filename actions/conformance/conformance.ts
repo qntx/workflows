@@ -7,6 +7,7 @@ import type {
   Languages,
   LicensePolicy,
   ReleaseKind,
+  RepositoryVisibility,
   Strictness,
 } from './lib/types';
 
@@ -29,6 +30,7 @@ const LICENSE_POLICIES = new Set([
   'private-unreleased',
 ]);
 const STRICTNESS = new Set(['report', 'enforce']);
+const REPOSITORY_VISIBILITIES = new Set(['public', 'private']);
 
 function usageError(message: string): never {
   console.error(`::error::${message}`);
@@ -51,6 +53,8 @@ function parseArgs(argv: string[]): Record<string, string> {
         'license-policy',
         'strictness',
         'exceptions',
+        'repository-name',
+        'repository-visibility',
         'out',
         'today',
       ].includes(key)
@@ -133,6 +137,17 @@ export function main(argv: string[] = process.argv.slice(2)): number {
   if (args.today !== undefined && !validDate(args.today)) {
     usageError(`invalid --today value ${args.today}; expected YYYY-MM-DD`);
   }
+  const repositoryVisibility =
+    args['repository-visibility'] === undefined ||
+    args['repository-visibility'] === ''
+      ? undefined
+      : requireEnum<RepositoryVisibility>(
+          REPOSITORY_VISIBILITIES,
+          'repository-visibility',
+          args['repository-visibility'],
+        );
+  const repositoryName =
+    args['repository-name'] === '' ? undefined : args['repository-name'];
   const exceptions = args.exceptions ?? '';
   if (
     path.isAbsolute(exceptions) ||
@@ -156,6 +171,8 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     licensePolicy,
     strictness,
     exceptions,
+    repositoryName,
+    repositoryVisibility,
     out: args.out,
     today: args.today,
   });
