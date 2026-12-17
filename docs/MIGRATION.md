@@ -2,6 +2,14 @@
 
 No shims. Old filenames are deleted. Change every `uses:` in the same window. Pin every public callee as [PINNING.md](PINNING.md) requires. `v2.0.0` is a historical immutable tag, not the consumer pin.
 
+## v3 to v4
+
+Before moving a caller to v4, check these behavior changes:
+
+- `ci-conformance.yml` replaces the scalar `release-kind` input with `release-kinds`, a comma-separated list without spaces drawn from `none`, `npm`, `pypi`, `crates`, `binary`, `container`, and `application`. A caller passing the removed `release-kind` input fails at call time; rename it to `release-kinds` and write the list form, for example `'npm,crates'`.
+
+No qntx or qntx-labs caller needs a code change for v4. Code search at release preparation found `release-kind` only inside this repository, and the conformance workflow itself is not yet called by another repository — the nostr and erc8004 pilots were held for `release-kinds`.
+
 ## v2 to v3
 
 Before moving a caller to v3, check these behavior changes:

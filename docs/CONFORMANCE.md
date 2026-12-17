@@ -37,7 +37,9 @@ A repository that publishes to several registries in lockstep lists every kind â
 ```yaml
 jobs:
   conformance:
-    uses: qntx/workflows/.github/workflows/ci-conformance.yml@17df48621f924b8405a6b105e1cbe335563f37b6 # v3.1.0
+    # release-kinds is new in v4.0.0: pin the v4.0.0 release commit once it
+    # is published. v3.x releases have the scalar release-kind input instead.
+    uses: qntx/workflows/.github/workflows/ci-conformance.yml@<v4.0.0-release-commit> # v4.0.0
     permissions:
       contents: read
     with:
