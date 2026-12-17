@@ -44,7 +44,7 @@ The default consumer pin is the full commit hash of a published `vX.Y.Z`
 release, with the release version in a same-line comment (for example,
 `@17df48621f924b8405a6b105e1cbe335563f37b6 # v3.1.0`). Dependabot's
 `github-actions` ecosystem updates those pins. The annotated moving major
-tag `v<major>` (now `v3`) exists only as a release alias and rollback
+tag `v<major>` (now `v4`) exists only as a release alias and rollback
 mechanism; consumers must not use it, because a moving tag changes
 release-permissioned workflow code without a reviewed change in the caller.
 The `pinned-uses` check in `ci-conformance.yml` reports any `uses:` that is
