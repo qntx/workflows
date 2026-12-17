@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `SECURITY.md` and `docs/PINNING.md` examples name the immutable v3.1.0 release pin, and the stale compatibility aliases no longer recommend consuming a moving major tag.
+
 ## [3.1.0] - 2026-12-16
 
 ### Added

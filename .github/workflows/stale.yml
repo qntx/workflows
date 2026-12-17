@@ -1,7 +1,8 @@
 # Compatibility alias. Not a public API.
 # Unmigrated callers still `uses: qntx/workflows/.github/workflows/stale.yml@main`.
 # This file only exists so those runs resolve instead of failing and mailing.
-# New callers use ops-stale.yml@v2. Do not add behavior here; forward only.
+# New callers pin ops-stale.yml to a published release commit. Do not add
+# behavior here; forward only.
 name: Ops / Stale
 
 on:
