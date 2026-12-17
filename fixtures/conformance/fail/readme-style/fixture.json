@@ -1,0 +1,9 @@
+{
+  "base": "typescript",
+  "expect": [
+    {
+      "path": "README.md",
+      "message": "level-two section ## Usage is not allowed; only ## License may appear"
+    }
+  ]
+}

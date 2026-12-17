@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ci-conformance.yml`: the new `readme-style` check enforces the mechanical organization README house style: a root `README.md`, a non-empty level-one `# <name>` first heading with only blank space and HTML comments before it, no level-two section other than `## License`, both QuantX footer lines, and consistency between the `## License` section and root `LICENSE*` files. Wording quality, sentence count, and the logo link line remain deliberately unchecked.
+
 ## [4.0.0] - 2026-12-17
 
 ### Changed

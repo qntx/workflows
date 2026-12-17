@@ -15,6 +15,7 @@ import { checkLockfiles } from './checks/lockfiles';
 import { checkVersionFiles } from './checks/version-files';
 import { checkLicense } from './checks/license';
 import { checkRequiredFiles } from './checks/required-files';
+import { checkReadmeStyle } from './checks/readme-style';
 import { checkSymlinks } from './checks/symlinks';
 import { checkTsconfig } from './checks/tsconfig';
 import { checkOxcPresets } from './checks/oxc-presets';
@@ -41,6 +42,7 @@ const CHECKS: Record<
   'version-files': checkVersionFiles,
   license: checkLicense,
   'required-files': checkRequiredFiles,
+  'readme-style': checkReadmeStyle,
   symlinks: checkSymlinks,
   tsconfig: checkTsconfig,
   'oxc-presets': checkOxcPresets,

@@ -5,6 +5,7 @@ export const CHECK_IDS = [
   'version-files',
   'license',
   'required-files',
+  'readme-style',
   'symlinks',
   'tsconfig',
   'oxc-presets',
