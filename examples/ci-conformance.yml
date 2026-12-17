@@ -1,8 +1,8 @@
 # Caller owns on:. Pin at a release commit.
 # release-kinds lists every kind the repository releases; a lockstep
 # npm packages + Rust crates repository (qntx/nostr, qntx/erc8004) uses
-# 'npm,crates'. release-kinds is new in v4.0.0: pin the v4.0.0 release
-# commit once it is published. v3.x releases have the scalar release-kind
+# 'npm,crates'. release-kinds is new in v4.0.0; the pin below is the
+# v4.0.0 release commit. v3.x releases have the scalar release-kind
 # input instead.
 name: CI
 
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   conformance:
-    uses: qntx/workflows/.github/workflows/ci-conformance.yml@<v4.0.0-release-commit> # v4.0.0
+    uses: qntx/workflows/.github/workflows/ci-conformance.yml@97f588fd85fe4c68c91ae4072ea6a80a30469400 # v4.0.0
     permissions:
       contents: read
     with:
