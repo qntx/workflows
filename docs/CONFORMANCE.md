@@ -28,6 +28,24 @@ The checker inventories tracked files with `git ls-files` inside a git work tree
 
 The uploaded artifact is `conformance-report-<slug>`, where `<slug>` is the `working-directory` with characters outside `A-Za-z0-9._-` replaced by `-`, repeated `-` collapsed, and leading/trailing `-` and `.` trimmed. An empty or `.` working directory uses `root`. The artifact contains `report.md` and `report.json`.
 
+## Release kinds
+
+`release-kinds` records what the repository releases: a comma-separated list without spaces drawn from `none`, `npm`, `pypi`, `crates`, `binary`, `container`, and `application`. The default `none` records that the repository releases nothing and may not be combined with another kind. Empty entries, duplicates, unknown kinds, and `none` combined with another kind are usage errors (exit 2). The parsed set is written to `report.md` and recorded as an array in `report.json`; no check depends on it yet.
+
+A repository that publishes to several registries in lockstep lists every kind — the qntx/nostr and qntx/erc8004 shape releases npm packages and Rust crates together:
+
+```yaml
+jobs:
+  conformance:
+    uses: qntx/workflows/.github/workflows/ci-conformance.yml@17df48621f924b8405a6b105e1cbe335563f37b6 # v3.1.0
+    permissions:
+      contents: read
+    with:
+      languages: both
+      license-policy: rust-dual
+      release-kinds: 'npm,crates'
+```
+
 ## Exceptions
 
 Owner-approved exceptions live in a YAML file in the caller, passed with the `exceptions` input as a path relative to `working-directory`:
@@ -57,4 +75,4 @@ The organization standard also calls for these checks, but they are not implemen
 - TypeScript root `"type": "module"`, standard `lint`/`typecheck`/`build`/`test` scripts, and Vite+/vite alias pins.
 - The README standard: title, one sentence, at most one link line, License, and QuantX footer.
 - `ci.yml` entry naming, CODEOWNERS, `.gitattributes`, `.editorconfig`, markdownlint, and commit subject length.
-- `release-kind` is validated and recorded but no check uses it yet.
+- `release-kinds` is validated and recorded but no check uses it yet.

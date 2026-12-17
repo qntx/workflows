@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `ci-conformance.yml` replaces the scalar `release-kind` input with `release-kinds`, a comma-separated list without spaces drawn from `none`, `npm`, `pypi`, `crates`, `binary`, `container`, and `application`. A repository that releases to several registries in lockstep — npm packages and Rust crates, for example — now has a correct value. Empty entries, duplicates, unknown kinds, and `none` combined with another kind are usage errors (exit 2). The parsed set is recorded in `report.md` and as an array under `inputs["release-kinds"]` in `report.json`. A caller passing the removed `release-kind` input now fails at call time; no released caller passed it. `examples/ci-conformance.yml` is new.
+
 ### Fixed
 
 - `SECURITY.md` and `docs/PINNING.md` examples name the immutable v3.1.0 release pin, and the stale compatibility aliases no longer recommend consuming a moving major tag.

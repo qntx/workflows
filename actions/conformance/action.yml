@@ -8,8 +8,8 @@ inputs:
   languages:
     description: 'Language checks to run: rust, typescript, both, or none.'
     required: true
-  release-kind:
-    description: 'Release kind recorded in the report.'
+  release-kinds:
+    description: 'Release kinds recorded in the report: a comma-separated list without spaces. Entries are none, npm, pypi, crates, binary, container, or application; none may not be combined with other kinds.'
     required: false
     default: 'none'
   license-policy:
@@ -52,7 +52,7 @@ runs:
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         LANGUAGES: ${{ inputs.languages }}
-        RELEASE_KIND: ${{ inputs.release-kind }}
+        RELEASE_KINDS: ${{ inputs.release-kinds }}
         LICENSE_POLICY: ${{ inputs.license-policy }}
         STRICTNESS: ${{ inputs.strictness }}
         EXCEPTIONS: ${{ inputs.exceptions }}
@@ -62,7 +62,7 @@ runs:
         bun "$GITHUB_ACTION_PATH/conformance.ts" \
           --root "$WORKING_DIRECTORY" \
           --languages "$LANGUAGES" \
-          --release-kind "$RELEASE_KIND" \
+          --release-kinds "$RELEASE_KINDS" \
           --license-policy "$LICENSE_POLICY" \
           --strictness "$STRICTNESS" \
           --exceptions "$EXCEPTIONS" \
