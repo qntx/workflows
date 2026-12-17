@@ -61,33 +61,41 @@ function parseHeading(line: string, lineNumber: number): Heading | null {
   return { level: marks.length, text, line: lineNumber };
 }
 
-function scanHeadings(lines: string[]): Heading[] {
+function scanMarkdown(lines: string[]): {
+  headings: Heading[];
+  contentLines: string[];
+} {
   const headings: Heading[] = [];
+  const contentLines: string[] = [];
   let inComment = false;
   let fence: Fence | null = null;
   for (const [index, line] of lines.entries()) {
     if (fence !== null) {
+      contentLines.push('');
       if (closingFence(line, fence)) {
         fence = null;
       }
       continue;
     }
     if (inComment) {
+      contentLines.push('');
       inComment = updateCommentState(line, true);
       continue;
     }
     const opened = openingFence(line);
     if (opened !== null) {
+      contentLines.push('');
       fence = opened;
       continue;
     }
+    contentLines.push(line);
     const heading = parseHeading(line, index + 1);
     if (heading !== null) {
       headings.push(heading);
     }
     inComment = updateCommentState(line, false);
   }
-  return headings;
+  return { headings, contentLines };
 }
 
 function consumePrefixLine(
@@ -154,7 +162,8 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
   }
 
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  const headings = scanHeadings(lines);
+  const scanned = scanMarkdown(lines);
+  const headings = scanned.headings;
   const findings: Finding[] = [];
   const firstHeading = headings[0];
   if (
@@ -194,7 +203,7 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
     }
   }
 
-  const trimmed = lines.map((line) => line.trim());
+  const trimmed = scanned.contentLines.map((line) => line.trim());
   if (
     !trimmed.some((line) =>
       /^A \*\*\[QuantX\]\(https:\/\/qntx\.org\)\*\* (?:open-source )?project\.$/.test(

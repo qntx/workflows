@@ -237,6 +237,34 @@ describe('readme-style house rules', () => {
     }
   });
 
+  test('does not count footer lines inside fenced code', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8')
+        .replace(
+          'A **[QuantX](https://qntx.org)** open-source project.\n\n',
+          '',
+        )
+        .replace('Code is law. We write both.\n', '');
+      writeFileSync(
+        readmePath,
+        `${text}\n\`\`\`markdown\nA **[QuantX](https://qntx.org)** open-source project.\nCode is law. We write both.\n\`\`\`\n`,
+      );
+      const messages = readmeMessages(fixture.root, 'typescript');
+      expect(
+        messages.some((message) =>
+          message.includes('missing QuantX footer line: A **[QuantX]'),
+        ),
+      ).toBe(true);
+      expect(messages).toContain(
+        'missing QuantX footer line: Code is law. We write both.',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
   test('reports an extra level-two section', () => {
     const fixture = prepareBase('typescript');
     try {
