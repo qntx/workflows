@@ -47,7 +47,7 @@ function parseArgs(argv: string[]): Record<string, string> {
       ![
         'root',
         'languages',
-        'release-kind',
+        'release-kinds',
         'license-policy',
         'strictness',
         'exceptions',
@@ -80,6 +80,35 @@ function requireEnum<T extends string>(
   return value as T;
 }
 
+function parseReleaseKinds(value: string | undefined): ReleaseKind[] {
+  if (value === undefined) {
+    usageError('invalid or missing --release-kinds value');
+  }
+  const entries = value.split(',');
+  if (entries.some((entry) => entry === '')) {
+    usageError(
+      `invalid --release-kinds value ${value}: empty entries are not allowed`,
+    );
+  }
+  const kinds: ReleaseKind[] = [];
+  for (const entry of entries) {
+    if (!RELEASE_KINDS.has(entry)) {
+      usageError(`invalid --release-kinds entry ${entry}`);
+    }
+    const kind = entry as ReleaseKind;
+    if (kinds.includes(kind)) {
+      usageError(`duplicate --release-kinds entry ${entry}`);
+    }
+    kinds.push(kind);
+  }
+  if (kinds.length > 1 && kinds.includes('none')) {
+    usageError(
+      `invalid --release-kinds value ${value}: none cannot be combined with other kinds`,
+    );
+  }
+  return kinds;
+}
+
 export function main(argv: string[] = process.argv.slice(2)): number {
   const args = parseArgs(argv);
   if (args.root === undefined || args.root === '') {
@@ -90,11 +119,7 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     'languages',
     args.languages,
   );
-  const releaseKind = requireEnum<ReleaseKind>(
-    RELEASE_KINDS,
-    'release-kind',
-    args['release-kind'],
-  );
+  const releaseKinds = parseReleaseKinds(args['release-kinds']);
   const licensePolicy = requireEnum<LicensePolicy>(
     LICENSE_POLICIES,
     'license-policy',
@@ -127,7 +152,7 @@ export function main(argv: string[] = process.argv.slice(2)): number {
   const result = runConformance({
     root,
     languages,
-    releaseKind,
+    releaseKinds,
     licensePolicy,
     strictness,
     exceptions,

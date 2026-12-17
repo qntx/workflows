@@ -17,7 +17,12 @@ import { fileURLToPath } from 'node:url';
 import { loadVersions } from './lib/data';
 import { runConformance } from './lib/run';
 import { annotation } from './lib/report';
-import { CHECK_IDS, type Languages, type LicensePolicy } from './lib/types';
+import {
+  CHECK_IDS,
+  type Languages,
+  type LicensePolicy,
+  type ReleaseKind,
+} from './lib/types';
 
 const actionDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(actionDir, '../..');
@@ -121,7 +126,7 @@ function optionsFor(root: string, base: 'rust' | 'typescript') {
   return {
     root,
     languages: (base === 'rust' ? 'rust' : 'typescript') as Languages,
-    releaseKind: 'none' as const,
+    releaseKinds: ['none'] as ReleaseKind[],
     licensePolicy: (base === 'rust' ? 'rust-dual' : 'ts-mit') as LicensePolicy,
     strictness: 'report' as const,
     today: '2026-12-16',
@@ -210,7 +215,7 @@ describe('CLI strictness and usage exits', () => {
         fixture.root,
         '--languages',
         'rust',
-        '--release-kind',
+        '--release-kinds',
         'none',
         '--license-policy',
         'rust-dual',
@@ -234,7 +239,7 @@ describe('CLI strictness and usage exits', () => {
         fixture.root,
         '--languages',
         'rust',
-        '--release-kind',
+        '--release-kinds',
         'none',
         '--license-policy',
         'rust-dual',
@@ -256,7 +261,7 @@ describe('CLI strictness and usage exits', () => {
         fixture.root,
         '--languages',
         'rust',
-        '--release-kind',
+        '--release-kinds',
         'none',
         '--license-policy',
         'rust-dual',
@@ -275,7 +280,7 @@ describe('CLI strictness and usage exits', () => {
       '.',
       '--languages',
       'none',
-      '--release-kind',
+      '--release-kinds',
       'none',
       '--license-policy',
       'ts-mit',
@@ -296,10 +301,143 @@ describe('CLI strictness and usage exits', () => {
       '.',
       '--languages',
       'bad',
-      '--release-kind',
+      '--release-kinds',
       'none',
       '--license-policy',
       'ts-mit',
+      '--strictness',
+      'report',
+    ]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('::error::');
+  });
+});
+
+describe('release-kinds parsing', () => {
+  function releaseKindsCli(kinds: string, root: string, extra: string[] = []) {
+    return cli([
+      '--root',
+      root,
+      '--languages',
+      'rust',
+      '--release-kinds',
+      kinds,
+      '--license-policy',
+      'rust-dual',
+      '--strictness',
+      'report',
+      ...extra,
+    ]);
+  }
+
+  for (const kind of [
+    'none',
+    'npm',
+    'pypi',
+    'crates',
+    'binary',
+    'container',
+    'application',
+  ]) {
+    test(`accepts ${kind}`, () => {
+      const fixture = prepareBase('rust');
+      try {
+        const result = releaseKindsCli(kind, fixture.root);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(`- release-kinds: ${kind}`);
+      } finally {
+        fixture.cleanup();
+      }
+    });
+  }
+
+  test('accepts npm,crates and records both kinds as structured data', () => {
+    const fixture = prepareBase('rust');
+    const out = mkdtempSync(path.join(os.tmpdir(), 'conformance-report-'));
+    try {
+      const result = releaseKindsCli('npm,crates', fixture.root, [
+        '--out',
+        out,
+      ]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('- release-kinds: npm, crates');
+      const report = JSON.parse(
+        readFileSync(path.join(out, 'report.json'), 'utf8'),
+      ) as { inputs: { 'release-kinds': string[] } };
+      expect(report.inputs['release-kinds']).toEqual(['npm', 'crates']);
+    } finally {
+      fixture.cleanup();
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  test('runConformance carries the parsed set in options and JSON', () => {
+    const fixture = prepareBase('rust');
+    try {
+      const result = runConformance({
+        ...optionsFor(fixture.root, 'rust'),
+        releaseKinds: ['npm', 'crates'],
+      });
+      expect(result.options.releaseKinds).toEqual(['npm', 'crates']);
+      const report = JSON.parse(result.json) as {
+        inputs: { 'release-kinds': string[] };
+      };
+      expect(report.inputs['release-kinds']).toEqual(['npm', 'crates']);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  for (const value of [
+    'rust',
+    'cargo',
+    'NPM',
+    'Npm',
+    'npm ,crates',
+    'npm, crates',
+    ' npm',
+    'npm ',
+    'npm,npm',
+    'none,none',
+    'none,npm',
+    'npm,none',
+    '',
+    'npm,',
+    ',npm',
+    'npm,,crates',
+  ]) {
+    test(`rejects ${JSON.stringify(value)}`, () => {
+      const result = releaseKindsCli(value, '.');
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('::error::');
+    });
+  }
+
+  test('a missing --release-kinds value exits two', () => {
+    const result = cli([
+      '--root',
+      '.',
+      '--languages',
+      'rust',
+      '--license-policy',
+      'rust-dual',
+      '--strictness',
+      'report',
+    ]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('::error::');
+  });
+
+  test('the removed scalar --release-kind option exits two', () => {
+    const result = cli([
+      '--root',
+      '.',
+      '--languages',
+      'rust',
+      '--release-kind',
+      'npm',
+      '--license-policy',
+      'rust-dual',
       '--strictness',
       'report',
     ]);
@@ -480,7 +618,7 @@ describe('exceptions, catalog resolution, annotations, and inventory fallback', 
         fixture.root,
         '--languages',
         'rust',
-        '--release-kind',
+        '--release-kinds',
         'none',
         '--license-policy',
         'rust-dual',
@@ -1126,7 +1264,7 @@ describe('exception validation and visibility', () => {
         fixture.root,
         '--languages',
         'rust',
-        '--release-kind',
+        '--release-kinds',
         'none',
         '--license-policy',
         'rust-dual',
@@ -1187,7 +1325,7 @@ describe('exception validation and visibility', () => {
         fixture.root,
         '--languages',
         'rust',
-        '--release-kind',
+        '--release-kinds',
         'none',
         '--license-policy',
         'rust-dual',
@@ -1221,7 +1359,7 @@ describe('git inventory and cargo-deny policy', () => {
       const result = runConformance({
         root,
         languages: 'none',
-        releaseKind: 'none',
+        releaseKinds: ['none'],
         licensePolicy: 'ts-mit',
         strictness: 'report',
         today: '2026-12-16',
@@ -1249,7 +1387,7 @@ describe('git inventory and cargo-deny policy', () => {
         runConformance({
           root,
           languages: 'none',
-          releaseKind: 'none',
+          releaseKinds: ['none'],
           licensePolicy: 'ts-mit',
           strictness: 'report',
           today: '2026-12-16',

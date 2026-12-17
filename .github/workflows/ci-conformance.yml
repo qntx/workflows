@@ -32,8 +32,8 @@ on:
         description: 'Language checks to run: rust, typescript, both, or none.'
         required: true
         type: string
-      release-kind:
-        description: 'Release kind recorded in the report.'
+      release-kinds:
+        description: 'Release kinds recorded in the report: a comma-separated list without spaces. Entries are none, npm, pypi, crates, binary, container, or application; none may not be combined with other kinds.'
         required: false
         type: string
         default: 'none'
@@ -72,7 +72,7 @@ jobs:
         with:
           working-directory: ${{ inputs.working-directory }}
           languages: ${{ inputs.languages }}
-          release-kind: ${{ inputs.release-kind }}
+          release-kinds: ${{ inputs.release-kinds }}
           license-policy: ${{ inputs.license-policy }}
           strictness: ${{ inputs.strictness }}
           exceptions: ${{ inputs.exceptions }}

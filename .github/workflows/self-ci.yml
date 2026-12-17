@@ -234,6 +234,7 @@ jobs:
     with:
       working-directory: fixtures/conformance/typescript
       languages: typescript
+      release-kinds: npm,crates
       license-policy: ts-mit
       strictness: enforce
 

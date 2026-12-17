@@ -42,7 +42,7 @@ export function buildMarkdown(input: {
   lines.push(
     `- strictness: ${options.strictness}`,
     `- languages: ${options.languages}`,
-    `- release-kind: ${options.releaseKind}`,
+    `- release-kinds: ${options.releaseKinds.join(', ')}`,
     `- license-policy: ${options.licensePolicy}`,
     `- exceptions: ${options.exceptions === undefined || options.exceptions === '' ? 'none' : options.exceptions}`,
     `- versions: bun ${versions.toolchains.bun}, node ${versions.toolchains.node}, python ${versions.toolchains.python}, uv ${versions.toolchains.uv}, rust ${versions.toolchains.rust}, rust-nightly ${versions.toolchains['rust-nightly']}`,
@@ -133,7 +133,7 @@ export function buildJson(input: {
       inputs: {
         root: input.options.root,
         languages: input.options.languages,
-        'release-kind': input.options.releaseKind,
+        'release-kinds': input.options.releaseKinds,
         'license-policy': input.options.licensePolicy,
         strictness: input.options.strictness,
         exceptions: input.options.exceptions ?? '',

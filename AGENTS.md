@@ -34,7 +34,7 @@ GITHUB_TOKEN="$(gh auth token)" just pinact
 just test-composites
 just typecheck
 just test
-bun actions/conformance/conformance.ts --root . --languages none --release-kind none --license-policy ts-mit --strictness report --exceptions .github/conformance-exceptions.yml
+bun actions/conformance/conformance.ts --root . --languages none --release-kinds none --license-policy ts-mit --strictness report --exceptions .github/conformance-exceptions.yml
 ```
 
 ## Release

@@ -27,7 +27,7 @@ export type Strictness = 'report' | 'enforce';
 export interface ConformanceOptions {
   root: string;
   languages: Languages;
-  releaseKind: ReleaseKind;
+  releaseKinds: ReleaseKind[];
   licensePolicy: LicensePolicy;
   strictness: Strictness;
   exceptions?: string;
