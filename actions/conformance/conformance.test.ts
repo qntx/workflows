@@ -387,6 +387,191 @@ describe('readme-style house rules', () => {
       fixture.cleanup();
     }
   });
+
+  test('reports a setext level-two section', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        'Usage\n-----\n\n## License',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'level-two section Usage (a setext heading) is not allowed; only ## License may appear',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a setext License section as non-ATX, not absent', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        'License\n-------',
+      );
+      writeFileSync(readmePath, text);
+      const messages = readmeMessages(fixture.root, 'typescript');
+      expect(messages).toEqual([
+        'the License section uses a setext heading; the standard requires the ATX heading ## License',
+      ]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a setext License section without a root license file', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      git(fixture.root, ['rm', '--cached', '-q', '--', 'LICENSE']);
+      rmSync(path.join(fixture.root, 'LICENSE'), { force: true });
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        'License\n-------',
+      );
+      writeFileSync(readmePath, text);
+      const messages = readmeMessages(fixture.root, 'typescript');
+      expect(messages).toContain(
+        'a License section (a setext heading) is present but no LICENSE* file exists at the repository root',
+      );
+      expect(messages).toContain(
+        'the License section uses a setext heading; the standard requires the ATX heading ## License',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a setext level-one title as not the # <name> title', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '# fixture-conformance-typescript',
+        'fixture-conformance-typescript\n==================================',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'first heading must be the level-one # <name> title',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('ignores a heading inside an HTML block', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8');
+      writeFileSync(readmePath, `${text}\n<div>\n## Usage\n</div>\n`);
+      expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('reports a License section hidden inside an HTML block', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        '<div>\n## License\n',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toContain(
+        'a LICENSE* file exists at the repository root but the ## License section is absent',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('does not mask content after a mid-line unterminated comment', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        'A paragraph <!-- unterminated\n\n## License',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('masks content inside an unterminated line-start comment block', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        '<!--\n## License',
+      );
+      writeFileSync(readmePath, text);
+      const messages = readmeMessages(fixture.root, 'typescript');
+      expect(messages).toContain(
+        'a LICENSE* file exists at the repository root but the ## License section is absent',
+      );
+      expect(messages).toContain(
+        'missing QuantX footer line: Code is law. We write both.',
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('accepts a complete inline comment in heading text', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        '## License',
+        '## License <!-- vale -->',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('counts content after an inline comment closes on a later line', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        'A **[QuantX](https://qntx.org)** open-source project.',
+        'text <!-- note\n--> A **[QuantX](https://qntx.org)** open-source project.',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('accepts a trailing inline comment on the footer line', () => {
+    const fixture = prepareBase('typescript');
+    try {
+      const readmePath = path.join(fixture.root, 'README.md');
+      const text = readFileSync(readmePath, 'utf8').replace(
+        'A **[QuantX](https://qntx.org)** open-source project.',
+        'A **[QuantX](https://qntx.org)** open-source project. <!-- note -->',
+      );
+      writeFileSync(readmePath, text);
+      expect(readmeMessages(fixture.root, 'typescript')).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
 });
 
 function cli(args: string[], cwd = actionDir) {

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ci-conformance.yml`: the new `readme-style` check enforces the mechanical organization README house style: a root `README.md`, a non-empty level-one `# <name>` first heading with only blank space and HTML comments before it, no level-two section other than `## License`, both QuantX footer lines, and consistency between the `## License` section and root `LICENSE*` files. Wording quality, sentence count, and the logo link line remain deliberately unchecked.
 
+### Fixed
+
+- `ci-conformance.yml`: `readme-style` now follows CommonMark structure for the rules it checks. Setext level-two sections (`Usage`/`-----`) are reported like `##` sections, and a setext `License` section is reported as a non-ATX License heading instead of a misleading "section is absent"; license-file consistency treats it as an existing License section. Headings and footers inside CommonMark HTML blocks (`<div>` and other block tags, `<?`, `<!X`, `<![CDATA[`, `<script>`-family, and comment blocks that start a line) no longer count as sections, and inline comments only mask text inside their own paragraph — a mid-line unterminated `<!--` no longer hides the rest of the README. Complete inline comments are stripped from heading and footer text, and indented code no longer satisfies the footer rules.
+- `docs/CATALOGUE.md`: `readme-style` is now listed among the `ci-conformance.yml` checks.
+
 ## [4.0.0] - 2026-12-17
 
 ### Changed

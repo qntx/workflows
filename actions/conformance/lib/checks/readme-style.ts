@@ -5,6 +5,7 @@ interface Heading {
   level: number;
   text: string;
   line: number;
+  atx: boolean;
 }
 
 interface Fence {
@@ -12,27 +13,33 @@ interface Fence {
   length: number;
 }
 
-function updateCommentState(line: string, inComment: boolean): boolean {
-  let rest = line;
-  let inside = inComment;
-  while (rest.length > 0) {
-    if (inside) {
-      const end = rest.indexOf('-->');
-      if (end === -1) {
-        return true;
-      }
-      rest = rest.slice(end + 3);
-      inside = false;
+type HtmlBlock = { kind: 'until'; end: RegExp } | { kind: 'blank' };
+
+const BLOCK_TAGS =
+  'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul';
+
+const BLOCK_TAG_START = new RegExp(`^</?(?:${BLOCK_TAGS})(?:\\s|>|/>|$)`, 'i');
+const SCRIPT_TAG_START = /^<(script|pre|style|textarea)(?=\s|>|\/>|$)/i;
+const SCRIPT_TAG_END = /<\/(?:script|pre|style|textarea)>/i;
+const OPEN_TAG_ALONE =
+  /^<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*\/?>[ \t]*$/;
+const CLOSE_TAG_ALONE = /^<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>[ \t]*$/;
+const SETEXT_UNDERLINE = /^(=+|-+)[ \t]*$/;
+const THEMATIC_BREAK = /^(?:\*[ \t]*){3,}$|^(?:_[ \t]*){3,}$|^(?:-[ \t]*){3,}$/;
+const LIST_ITEM = /^(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)/;
+
+function indentWidth(line: string): number {
+  let column = 0;
+  for (const char of line) {
+    if (char === ' ') {
+      column += 1;
+    } else if (char === '\t') {
+      column += 4 - (column % 4);
     } else {
-      const start = rest.indexOf('<!--');
-      if (start === -1) {
-        return false;
-      }
-      rest = rest.slice(start + 4);
-      inside = true;
+      break;
     }
   }
-  return inside;
+  return column;
 }
 
 function openingFence(line: string): Fence | null {
@@ -51,14 +58,129 @@ function closingFence(line: string, fence: Fence): boolean {
   );
 }
 
+function htmlBlockStart(
+  line: string,
+  paragraphOpen: boolean,
+): HtmlBlock | 'self' | null {
+  if (!/^ {0,3}</.test(line)) {
+    return null;
+  }
+  const rest = line.trimStart();
+  if (rest.startsWith('<!--')) {
+    return rest.includes('-->') ? 'self' : { kind: 'until', end: /-->/ };
+  }
+  if (rest.startsWith('<?')) {
+    return rest.includes('?>') ? 'self' : { kind: 'until', end: /\?>/ };
+  }
+  if (rest.startsWith('<![CDATA[')) {
+    return rest.includes(']]>') ? 'self' : { kind: 'until', end: /\]\]>/ };
+  }
+  if (/^<![A-Za-z]/.test(rest)) {
+    return rest.includes('>') ? 'self' : { kind: 'until', end: />/ };
+  }
+  if (SCRIPT_TAG_START.test(rest)) {
+    return SCRIPT_TAG_END.test(rest)
+      ? 'self'
+      : { kind: 'until', end: SCRIPT_TAG_END };
+  }
+  if (BLOCK_TAG_START.test(rest)) {
+    return { kind: 'blank' };
+  }
+  if (
+    !paragraphOpen &&
+    (OPEN_TAG_ALONE.test(rest) || CLOSE_TAG_ALONE.test(rest))
+  ) {
+    return { kind: 'blank' };
+  }
+  return null;
+}
+
+function countRun(text: string, index: number, char: string): number {
+  let end = index;
+  while (text[end] === char) {
+    end += 1;
+  }
+  return end - index;
+}
+
+function backtickClose(text: string, from: number, length: number): number {
+  let index = from;
+  while (index < text.length) {
+    if (text[index] === '`') {
+      const run = countRun(text, index, '`');
+      if (run === length) {
+        return index + run;
+      }
+      index += run;
+    } else {
+      index += 1;
+    }
+  }
+  return -1;
+}
+
+function commentEnd(text: string, index: number): number {
+  const rest = text.slice(index + 4);
+  if (rest.startsWith('>')) {
+    return index + 5;
+  }
+  if (rest.startsWith('->')) {
+    return index + 6;
+  }
+  const close = rest.indexOf('-->');
+  if (close === -1) {
+    return -1;
+  }
+  const body = rest.slice(0, close);
+  if (body.includes('--') || body.endsWith('-')) {
+    return -1;
+  }
+  return index + 4 + close + 3;
+}
+
+function cleanInline(text: string): string {
+  let out = '';
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === '`') {
+      const run = countRun(text, index, '`');
+      const close = backtickClose(text, index + run, run);
+      if (close === -1) {
+        out += text.slice(index, index + run);
+        index += run;
+      } else {
+        out += text.slice(index, close);
+        index = close;
+      }
+      continue;
+    }
+    if (text.startsWith('<!--', index)) {
+      const end = commentEnd(text, index);
+      if (end === -1) {
+        out += '<!--';
+        index += 4;
+      } else {
+        out += '\n'.repeat(text.slice(index, end).split('\n').length - 1);
+        index = end;
+      }
+      continue;
+    }
+    out += text[index];
+    index += 1;
+  }
+  return out;
+}
+
 function parseHeading(line: string, lineNumber: number): Heading | null {
   const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(line);
   const marks = match?.[1] ?? '';
   if (match === null || marks === '') {
     return null;
   }
-  const text = (match[2] ?? '').replace(/[ \t]+#+[ \t]*$/, '').trim();
-  return { level: marks.length, text, line: lineNumber };
+  const text = cleanInline(
+    (match[2] ?? '').replace(/[ \t]+#+[ \t]*$/, ''),
+  ).trim();
+  return { level: marks.length, text, line: lineNumber, atx: true };
 }
 
 function scanMarkdown(lines: string[]): {
@@ -67,8 +189,18 @@ function scanMarkdown(lines: string[]): {
 } {
   const headings: Heading[] = [];
   const contentLines: string[] = [];
-  let inComment = false;
   let fence: Fence | null = null;
+  let htmlBlock: HtmlBlock | null = null;
+  let paragraph: string[] = [];
+  let paragraphStart = 0;
+
+  const flushParagraph = (): void => {
+    for (const cleaned of cleanInline(paragraph.join('\n')).split('\n')) {
+      contentLines.push(cleaned);
+    }
+    paragraph = [];
+  };
+
   for (const [index, line] of lines.entries()) {
     if (fence !== null) {
       contentLines.push('');
@@ -77,24 +209,90 @@ function scanMarkdown(lines: string[]): {
       }
       continue;
     }
-    if (inComment) {
+    if (htmlBlock !== null) {
       contentLines.push('');
-      inComment = updateCommentState(line, true);
+      if (
+        htmlBlock.kind === 'blank'
+          ? /^[ \t]*$/.test(line)
+          : htmlBlock.end.test(line)
+      ) {
+        htmlBlock = null;
+      }
+      continue;
+    }
+    if (/^[ \t]*$/.test(line)) {
+      flushParagraph();
+      contentLines.push('');
+      continue;
+    }
+    const indent = indentWidth(line);
+    if (paragraph.length > 0 && indent <= 3) {
+      const underline = SETEXT_UNDERLINE.exec(line.trimStart());
+      if (underline !== null) {
+        const text = cleanInline(paragraph.join('\n'))
+          .split('\n')
+          .map((part) => part.trim())
+          .filter((part) => part !== '')
+          .join(' ');
+        contentLines.push(...paragraph.map(() => ''));
+        paragraph = [];
+        headings.push({
+          level: underline[1]?.startsWith('=') ? 1 : 2,
+          text,
+          line: paragraphStart,
+          atx: false,
+        });
+        contentLines.push('');
+        continue;
+      }
+    }
+    const heading = parseHeading(line, index + 1);
+    if (heading !== null) {
+      flushParagraph();
+      contentLines.push(line);
+      headings.push(heading);
       continue;
     }
     const opened = openingFence(line);
     if (opened !== null) {
+      flushParagraph();
       contentLines.push('');
       fence = opened;
       continue;
     }
-    contentLines.push(line);
-    const heading = parseHeading(line, index + 1);
-    if (heading !== null) {
-      headings.push(heading);
+    const block = htmlBlockStart(line, paragraph.length > 0);
+    if (block !== null) {
+      flushParagraph();
+      contentLines.push('');
+      if (block !== 'self') {
+        htmlBlock = block;
+      }
+      continue;
     }
-    inComment = updateCommentState(line, false);
+    if (indent >= 4) {
+      if (paragraph.length === 0) {
+        contentLines.push('');
+      } else {
+        paragraph.push(line);
+      }
+      continue;
+    }
+    const body = line.trimStart();
+    if (
+      THEMATIC_BREAK.test(body) ||
+      body.startsWith('>') ||
+      LIST_ITEM.test(body)
+    ) {
+      flushParagraph();
+      contentLines.push(line);
+      continue;
+    }
+    if (paragraph.length === 0) {
+      paragraphStart = index + 1;
+    }
+    paragraph.push(line);
   }
+  flushParagraph();
   return { headings, contentLines };
 }
 
@@ -102,28 +300,18 @@ function consumePrefixLine(
   line: string,
   inComment: boolean,
 ): { ok: boolean; inComment: boolean } {
-  let rest = line;
-  let inside = inComment;
-  for (;;) {
-    if (inside) {
-      const end = rest.indexOf('-->');
-      if (end === -1) {
-        return { ok: true, inComment: true };
-      }
-      rest = rest.slice(end + 3);
-      inside = false;
-      continue;
-    }
-    const start = rest.indexOf('<!--');
-    if (start === -1) {
-      return { ok: rest.trim() === '', inComment: false };
-    }
-    if (rest.slice(0, start).trim() !== '') {
-      return { ok: false, inComment: false };
-    }
-    rest = rest.slice(start + 4);
-    inside = true;
+  if (inComment) {
+    return { ok: true, inComment: !line.includes('-->') };
   }
+  if (line.trim() === '') {
+    return { ok: true, inComment: false };
+  }
+  const startsComment =
+    indentWidth(line) <= 3 && line.trimStart().startsWith('<!--');
+  if (!startsComment) {
+    return { ok: false, inComment: false };
+  }
+  return { ok: true, inComment: !line.includes('-->') };
 }
 
 function contentBeforeTitle(lines: string[], titleLine: number): boolean {
@@ -169,6 +357,7 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
   if (
     firstHeading === undefined ||
     firstHeading.level !== 1 ||
+    !firstHeading.atx ||
     firstHeading.text === ''
   ) {
     findings.push(
@@ -180,7 +369,7 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
     );
   }
 
-  const title = headings.find((heading) => heading.level === 1);
+  const title = headings.find((heading) => heading.level === 1 && heading.atx);
   if (title !== undefined && contentBeforeTitle(lines, title.line)) {
     findings.push(
       finding(
@@ -191,13 +380,30 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
     );
   }
 
-  for (const heading of headings) {
-    if (heading.level === 2 && heading.text !== 'License') {
+  const levelTwo = headings.filter((heading) => heading.level === 2);
+  let atxLicense = false;
+  let licenseSection = false;
+  for (const heading of levelTwo) {
+    if (heading.text !== 'License') {
       findings.push(
         finding(
           'readme-style',
           path,
-          `level-two section ## ${heading.text} is not allowed; only ## License may appear`,
+          heading.atx
+            ? `level-two section ## ${heading.text} is not allowed; only ## License may appear`
+            : `level-two section ${heading.text} (a setext heading) is not allowed; only ## License may appear`,
+        ),
+      );
+    } else if (heading.atx) {
+      atxLicense = true;
+      licenseSection = true;
+    } else {
+      licenseSection = true;
+      findings.push(
+        finding(
+          'readme-style',
+          path,
+          'the License section uses a setext heading; the standard requires the ATX heading ## License',
         ),
       );
     }
@@ -229,16 +435,15 @@ export function checkReadmeStyle(ctx: CheckContext): Finding[] {
     );
   }
 
-  const licenseSection = headings.some(
-    (heading) => heading.level === 2 && heading.text === 'License',
-  );
   const licenseFile = hasRootLicenseFile(ctx);
   if (licenseSection && !licenseFile) {
     findings.push(
       finding(
         'readme-style',
         path,
-        '## License section is present but no LICENSE* file exists at the repository root',
+        atxLicense
+          ? '## License section is present but no LICENSE* file exists at the repository root'
+          : 'a License section (a setext heading) is present but no LICENSE* file exists at the repository root',
       ),
     );
   } else if (!licenseSection && licenseFile) {
