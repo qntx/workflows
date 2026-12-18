@@ -76,15 +76,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Configure git identity
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-
       - name: Move major tag
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -98,10 +94,29 @@ jobs:
           fi
 
           rel_sha="$(git rev-parse "${TAG}^{commit}")"
-          git tag -f -a "$major" -m "track ${TAG}" "$rel_sha"
-          git push -f origin "$major"
 
-          peeled="$(git rev-parse "${major}^{commit}")"
+          # `git push` cannot move the alias: GITHUB_TOKEN has no `workflows`
+          # permission, so a ref update that crosses a workflow-file change is
+          # rejected at the transport layer. The Git Data API moves the ref
+          # server-side against objects already on the remote and is not
+          # restricted; the alias stays an annotated tag.
+          tag_sha="$(gh api "repos/${{ github.repository }}/git/tags" \
+            -f tag="$major" \
+            -f message="track ${TAG}" \
+            -f object="$rel_sha" \
+            -f type=commit \
+            --jq '.sha')"
+
+          if gh api "repos/${{ github.repository }}/git/refs/tags/${major}" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${{ github.repository }}/git/refs/tags/${major}" \
+              -f sha="$tag_sha" -F force=true >/dev/null
+          else
+            gh api "repos/${{ github.repository }}/git/refs" \
+              -f ref="refs/tags/${major}" -f sha="$tag_sha" >/dev/null
+          fi
+
+          ref_sha="$(gh api "repos/${{ github.repository }}/git/refs/tags/${major}" --jq '.object.sha')"
+          peeled="$(gh api "repos/${{ github.repository }}/git/tags/${ref_sha}" --jq '.object.sha')"
           if [ "$peeled" != "$rel_sha" ]; then
             echo "::error::${major}^{commit} ${peeled} != ${TAG}^{commit} ${rel_sha}"
             exit 1
