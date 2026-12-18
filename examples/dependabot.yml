@@ -11,7 +11,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      minor-patch:
+      bun-minor-patch:
         patterns:
           - '*'
         update-types:
@@ -26,7 +26,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      minor-patch:
+      npm-minor-patch:
         patterns:
           - '*'
         update-types:
@@ -41,7 +41,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      minor-patch:
+      cargo-minor-patch:
         patterns:
           - '*'
         update-types:
@@ -56,7 +56,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      minor-patch:
+      actions-minor-patch:
         patterns:
           - '*'
         update-types:
