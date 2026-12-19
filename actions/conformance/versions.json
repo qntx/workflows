@@ -4,7 +4,7 @@
     "node": "26.15.0",
     "python": "3.15.2",
     "uv": "0.13.13",
-    "rust": "1.100.0",
+    "rust": "1.100.1",
     "rust-nightly": "nightly-2026-11-14"
   },
   "packages": {
