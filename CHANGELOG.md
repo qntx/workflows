@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-12-19
+
 ### Fixed
 
 - `actions/conformance/versions.json`: Rust stable target corrected from `1.100.0` to `1.100.1` (released 2026-11-27, past the seven-day cooldown). The conformance `version-files` check had been forcing callers to downgrade below the latest stable; the conformant Rust fixture is updated to match.
