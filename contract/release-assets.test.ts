@@ -75,7 +75,7 @@ function runCli(args: string[]): { code: number; out: string; err: string } {
     stderr: 'pipe',
   });
   return {
-    code: proc.exitCode,
+    code: proc.exitCode ?? -1,
     out: proc.stdout.toString(),
     err: proc.stderr.toString(),
   };
