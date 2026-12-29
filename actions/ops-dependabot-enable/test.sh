@@ -189,9 +189,12 @@ expect_eval 'eval-cancelled' 'blocked:checks-failed' "$(pr_base '[{"name":"Lint"
 expect_eval 'eval-timed-out' 'blocked:checks-failed' "$(pr_base '[{"name":"Lint","status":"COMPLETED","conclusion":"TIMED_OUT","workflowName":"CI"}]')" "$TEXT"
 expect_eval 'eval-status-error' 'blocked:checks-failed' "$(pr_base '[{"__typename":"StatusContext","context":"coverage","state":"ERROR"}]')" "$TEXT"
 expect_eval 'eval-status-pending' 'wait:checks-pending' "$(pr_base '[{"__typename":"StatusContext","context":"coverage","state":"PENDING"}]')" "$TEXT"
-ga_pr="$(printf '%s' "$(pr_base "$GREEN")" | jq '.labels=[{"name":"dependencies"},{"name":"github-actions"}]')"
+ga_pr="$(printf '%s' "$(pr_base "$GREEN")" | jq '.labels += [{"name":"github_actions"}]')"
 digest_text=$'---\nupdated-dependencies:\n- dependency-name: dtolnay/rust-toolchain\n...'
 expect_eval 'eval-digest-update' 'skip:digest-update dtolnay/rust-toolchain' "$ga_pr" "$digest_text"
+expect_eval 'eval-actions-version-update' 'merge' "$ga_pr" "$PATCH"
+ga_hyphen_pr="$(printf '%s' "$ga_pr" | jq '.labels[1].name="github-actions"')"
+expect_eval 'eval-digest-update-hyphen' 'skip:digest-update dtolnay/rust-toolchain' "$ga_hyphen_pr" "$digest_text"
 js_pr="$(printf '%s' "$(pr_base "$GREEN")" | jq '.labels=[{"name":"dependencies"},{"name":"javascript"}]')"
 expect_eval 'eval-unhandled-type' 'skip:unhandled-update-type ' "$js_pr" "$digest_text"
 

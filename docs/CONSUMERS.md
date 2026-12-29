@@ -546,6 +546,8 @@ jobs:
 
 Caller owns `on:`. `ops-dependabot.yml` has no cron and does not encode visibility. Do not add a checkout step on the caller job. Nested `uses:` jobs must not set `timeout-minutes`, `runs-on`, or `steps`. No `if:` on the caller job.
 
+Starting with v4.1.2, pass a single runner label via `jobs.merge.with.runs-on` (default `ubuntu-latest`). A self-hosted runner needs Bash, `gh`, `jq` and Python 3.
+
 `schedule` (and `workflow_dispatch`) lists open Dependabot PRs and squash-merges those whose other checks are green. Empty non-self rollup after 900s means the repo has no PR CI; then it merges. Does **not** approve.
 
 `statusCheckRollup` GraphQL 403 is fail until callers grant `checks: read` and `actions: read` on the caller job (GitHub intersects with the callee). Later PRs in the same sweep still run.
