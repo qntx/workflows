@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ops-dependabot` fails the sweep when `gh`, `jq` or Python 3 is missing or PR enumeration fails, rather than reporting an empty success. Failed commit lookups count as failures instead of skipped updates.
+
 ## [4.1.2] - 2026-12-29
 
 ### Fixed

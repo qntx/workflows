@@ -284,6 +284,10 @@ gh() {
   local n
   case "${1:-} ${2:-}" in
     'pr list')
+      case "${LIST_CASE:-}" in
+        error) printf '12\n'; return 1 ;;
+        empty) return 0 ;;
+      esac
       printf '16\n12\n13\n'
       return 0
       ;;
@@ -319,6 +323,23 @@ gh() {
       ;;
   esac
 }
+
+# A failed listing must not process partial output or report an empty success.
+sweep_rc=0
+LIST_CASE=error ops_dependabot_sweep || sweep_rc=$?
+expect_eq 'sweep-list-failure' "$sweep_rc" '1'
+expect_eq 'sweep-list-no-partial-view' "$(<"$viewed")" ''
+expect_eq 'sweep-list-no-partial-merge' "$(<"$merged")" ''
+expect_eq 'sweep-list-no-success-summary' "$(<"$summary")" ''
+sweep_rc=0
+LIST_CASE=empty ops_dependabot_sweep || sweep_rc=$?
+expect_eq 'sweep-empty-list' "$sweep_rc" '0'
+
+# Reproduce a self-hosted runner without gh, even on hosts with gh installed.
+sweep_rc=0
+missing_tool="$(unset -f gh; PATH=/nonexistent ops_dependabot_sweep 2>&1)" || sweep_rc=$?
+expect_eq 'sweep-missing-tool' "$sweep_rc" '1'
+expect_eq 'sweep-missing-gh' "$missing_tool" 'ops-dependabot: required tool not found: gh'
 
 MERGE_FAIL_FOR=13
 set +e
@@ -371,6 +392,12 @@ sweep_gh() {
   esac
 }
 gh() { sweep_gh "$@"; }
+
+# A failed fallback commit lookup is not an unknown update type.
+lookup_rc=0
+ops_dependabot_sweep_one "$(pr_base "$GREEN")" >/dev/null 2>&1 || lookup_rc=$?
+expect_eq 'sweep-commit-lookup-rc' "$lookup_rc" '1'
+expect_eq 'sweep-commit-lookup-failure' "$OPS_DEPENDABOT_OUTCOME" 'fail'
 
 # github.token can never merge a PR that edits .github/workflows/.
 set +e
