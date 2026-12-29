@@ -546,7 +546,7 @@ jobs:
 
 Caller owns `on:`. `ops-dependabot.yml` has no cron and does not encode visibility. Do not add a checkout step on the caller job. Nested `uses:` jobs must not set `timeout-minutes`, `runs-on`, or `steps`. No `if:` on the caller job.
 
-Starting with v4.1.2, pass a single runner label via `jobs.merge.with.runs-on` (default `ubuntu-latest`). A self-hosted runner needs Bash, `gh`, `jq` and Python 3.
+Starting with v4.1.2, pass a single runner label via `jobs.merge.with.runs-on` (default `ubuntu-latest`). A self-hosted runner needs Bash, `gh`, `jq` and Python 3. The sweep fails if a required tool is missing or GitHub cannot list the PRs. It never processes a partial list from a failed query.
 
 `schedule` (and `workflow_dispatch`) lists open Dependabot PRs and squash-merges those whose other checks are green. Empty non-self rollup after 900s means the repo has no PR CI; then it merges. Does **not** approve.
 

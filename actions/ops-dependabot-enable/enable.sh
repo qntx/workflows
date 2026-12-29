@@ -315,19 +315,19 @@ ops_dependabot_commit_message() {
 }
 
 ops_dependabot_pr_messages() {
-  local pr="$1" oid msg text=""
-  text="$(printf '%s' "$pr" | jq -r '[.commits[]?.messageBody // empty] | join("\n")')"
+  local pr="$1" oid oids msg text=""
+  text="$(printf '%s' "$pr" | jq -r '[.commits[]?.messageBody // empty] | join("\n")')" || return 1
   if [ -n "$(ops_dependabot_parse_update_type "$text")" ]; then
     printf '%s' "$text"
     return 0
   fi
   text=""
+  oids="$(printf '%s' "$pr" | jq -r '.commits[]?.oid // empty')" || return 1
   while IFS= read -r oid; do
     [ -z "$oid" ] && continue
-    [ "$oid" = null ] && continue
-    msg="$(ops_dependabot_commit_message "$oid")"
+    msg="$(ops_dependabot_commit_message "$oid")" || return 1
     text="${text}${msg}"$'\n'
-  done < <(printf '%s' "$pr" | jq -r '.commits[]?.oid // empty')
+  done <<<"$oids"
   printf '%s' "$text"
 }
 
@@ -348,8 +348,8 @@ ops_dependabot_sweep_one() {
     OPS_DEPENDABOT_OUTCOME=skip
     return 0
   fi
-  text="$(ops_dependabot_pr_messages "$pr")"
-  result="$(ops_dependabot_evaluate "$pr" "$text")"
+  text="$(ops_dependabot_pr_messages "$pr")" || return 1
+  result="$(ops_dependabot_evaluate "$pr" "$text")" || return 1
   case "$result" in
     merge)
       if [ "${CUSTOM_TOKEN:-}" != true ] && ops_dependabot_touches_workflows "$pr"; then
@@ -397,24 +397,36 @@ ops_dependabot_forbidden_scope() {
 }
 
 ops_dependabot_sweep() {
-  local n json errfile err scope title
+  local tool numbers n json errfile err scope title
   local c_merge=0 c_wait_pending=0 c_blocked=0 c_wait_grace=0 c_wait_behind=0 c_wait_unknown=0 c_skip=0 c_fail=0
   local -a rows=()
   if [ -z "${GITHUB_REPOSITORY:-}" ]; then
     echo 'ops-dependabot: GITHUB_REPOSITORY is empty' >&2
     return 2
   fi
-  errfile="$(mktemp)"
+  for tool in gh jq python3; do
+    if ! command -v "$tool" >/dev/null; then
+      echo "ops-dependabot: required tool not found: $tool" >&2
+      return 1
+    fi
+  done
+  # Number-only list, then one view per PR to stay below GitHub's GraphQL node cap.
+  # Check the producer before processing any output; process substitution hides its exit status.
+  if ! numbers="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --app dependabot --limit 50 --json number --jq '.[].number')"; then
+    echo 'ops-dependabot: gh pr list failed' >&2
+    return 1
+  fi
+  errfile="$(mktemp)" || return 1
   trap "rm -f '$errfile'" EXIT
-  # Do not list statusCheckRollup/commits in one GraphQL query: 50 PRs exceeds
-  # GitHub's 500k node cap. Number-only list, then one view per PR.
   while IFS= read -r n; do
     [ -z "$n" ] && continue
     if json="$(gh pr view "$n" --repo "$GITHUB_REPOSITORY" \
         --json number,title,author,labels,isDraft,mergeStateStatus,mergeable,createdAt,statusCheckRollup,commits,files \
         2>"$errfile")"; then
-      OPS_DEPENDABOT_OUTCOME=fail
-      ops_dependabot_sweep_one "$json" || true
+      if ! ops_dependabot_sweep_one "$json"; then
+        echo "ops-dependabot: #${n} evaluation failed" >&2
+        OPS_DEPENDABOT_OUTCOME=fail
+      fi
       title="$(printf '%s' "$json" | jq -r '.title // ""' | tr -d '|')"
       rows+=("$(printf '| #%s | %s | %s |' "$n" "$title" "$OPS_DEPENDABOT_OUTCOME")")
       case "${OPS_DEPENDABOT_OUTCOME}" in
@@ -440,7 +452,7 @@ ops_dependabot_sweep() {
       c_fail=$((c_fail + 1))
       continue
     fi
-  done < <(gh pr list --repo "$GITHUB_REPOSITORY" --state open --app dependabot --limit 50 --json number --jq '.[].number')
+  done <<<"$numbers"
 
   rm -f "$errfile"
 
