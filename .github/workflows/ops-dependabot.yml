@@ -7,6 +7,11 @@ name: Ops / Dependabot
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       merge-method:
         description: 'GitHub merge method: squash, merge, or rebase.'
         required: false
@@ -50,7 +55,7 @@ concurrency:
 jobs:
   merge:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
       contents: write

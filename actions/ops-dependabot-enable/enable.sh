@@ -203,9 +203,9 @@ ops_dependabot_evaluate() {
   fi
   UPDATE_TYPE="$(ops_dependabot_parse_update_type "$text")"
 
-  # github-actions digest bumps (SHA -> SHA) carry no version-update tag.
-  # Never auto-merge; report distinctly from unknown update types.
-  if [ -z "$UPDATE_TYPE" ] && printf '%s' ",${PR_LABELS}," | grep -Fq ',github-actions,'; then
+  # Actions digest bumps (SHA -> SHA) carry no version-update tag.
+  # Match Dependabot's github_actions label and the github-actions spelling.
+  if [ -z "$UPDATE_TYPE" ] && printf '%s' ",${PR_LABELS}," | grep -Eq ',github[_-]actions,'; then
     local dep
     dep="$(ops_dependabot_parse_dependency_name "$text")"
     printf 'skip:digest-update %s\n' "${dep:-unknown}"

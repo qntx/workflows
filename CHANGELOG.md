@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ops-dependabot.yml` now accepts a `runs-on` runner label (default `ubuntu-latest`) so callers can run the sweep on a self-hosted runner.
+- `ops-dependabot` reports SHA-only bumps with Dependabot's `github_actions` label as `skip:digest-update` instead of `skip:unhandled-update-type`. The `github-actions` spelling still works.
+
 ## [4.1.1] - 2026-12-19
 
 ### Fixed
