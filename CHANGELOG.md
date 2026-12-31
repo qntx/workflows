@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.5] - 2026-12-31
+
 ### Fixed
 
 - `actions/validate-docs-tree` now runs `markdownlint-cli2` from the docs root with `--no-globs`, `--no-modules`, literal relative file paths, and its explicit bundled `--config`, so caller root `.markdownlint-cli2.*` files (such as ones extending uninstalled `node_modules/...` configs) are not loaded and stderr diagnostics are preserved on failure.
