@@ -510,6 +510,8 @@ permissions:
 
 The caller owns `schedule`. `ops-stale.yml` has no cron. `stale.yml` and `repo-stale.yml` are compatibility aliases that forward to `ops-stale.yml` for unmigrated `@main` callers.
 
+Starting with v4.1.4, pass a single runner label via `jobs.<id>.with.runs-on` (default `ubuntu-latest`).
+
 ## Ops / Sync
 
 ```yaml
