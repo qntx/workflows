@@ -284,6 +284,61 @@ untagged
     expect(r.errors.some((e) => e.includes('markdownlint'))).toBe(true);
   });
 
+  test('ignores caller root .markdownlint-cli2.jsonc with missing extends target', () => {
+    const ws = tree({
+      '.markdownlint-cli2.jsonc': JSON.stringify({
+        globs: ['docs/**/*.mdx'],
+        config: {
+          extends:
+            'node_modules/qntx-workflows/actions/validate-docs-tree/docs-tree.markdownlint.jsonc',
+        },
+      }),
+      'docs/meta.json': JSON.stringify(
+        { title: 'demo', pages: ['index', 'sub/page'] },
+        null,
+        2,
+      ),
+      'docs/index.mdx': okPage,
+      'docs/sub/page.mdx': okPage,
+    });
+    const r = validateDocsTree(join(ws, 'docs'), {
+      markdownlintConfig: lintConfig,
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+
+    const cliResult = runCli(['--lint'], {
+      GITHUB_WORKSPACE: ws,
+      WORKDIR: '.',
+      DOCS_PATH: 'docs',
+    });
+    expect(cliResult.status).toBe(0);
+    expect(cliResult.stderr).toBe('');
+  });
+
+  test('caller root .markdownlint-cli2.jsonc cannot disable bundled MD040', () => {
+    const ws = tree({
+      '.markdownlint-cli2.jsonc': JSON.stringify({
+        config: { MD040: false },
+      }),
+      'docs/meta.json': okMeta,
+      'docs/index.mdx': `---
+title: Index
+description: Fence language required.
+---
+
+\`\`\`
+untagged
+\`\`\`
+`,
+    });
+    const r = validateDocsTree(join(ws, 'docs'), {
+      markdownlintConfig: lintConfig,
+    });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('MD040'))).toBe(true);
+  });
+
   test('markdownlint binary missing is fail-closed', () => {
     const prev = process.env.MARKDOWNLINT_CLI2;
     process.env.MARKDOWNLINT_CLI2 = join(tmpdir(), 'no-such-markdownlint-cli2');

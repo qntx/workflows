@@ -330,18 +330,34 @@ export function validateDocsTree(
       if ('error' in resolved) {
         errors.push(resolved.error);
       } else {
+        const rootReal = realpathSync(root);
+        const configPath = resolve(opts.markdownlintConfig);
+        const targets = mdx.map((p) => `:${relative(root, p)}`);
         const r = spawnSync(
           resolved.bin,
-          ['--config', opts.markdownlintConfig, ...mdx],
+          [
+            '--config',
+            configPath,
+            '--no-globs',
+            '--no-modules',
+            '--',
+            ...targets,
+          ],
           {
+            cwd: rootReal,
             encoding: 'utf8',
           },
         );
         if (r.error && (r.error as NodeJS.ErrnoException).code === 'ENOENT') {
           errors.push(MARKDOWNLINT_MISSING);
+        } else if (r.error) {
+          errors.push(`markdownlint: ${r.error.message}`);
         } else if (r.status !== 0) {
-          const msg = (r.stdout || r.stderr || 'markdownlint failed').trim();
-          errors.push(`markdownlint: ${msg}`);
+          const msg = [r.stderr, r.stdout]
+            .map((s) => s?.trim())
+            .filter(Boolean)
+            .join('\n');
+          errors.push(`markdownlint: ${msg || 'markdownlint failed'}`);
         }
       }
     }
