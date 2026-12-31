@@ -3,6 +3,11 @@ name: Ops / Stale
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: 'Runner label.'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
       days-before-issue-stale:
         description: 'Days of inactivity before an issue is marked stale.'
         required: false
@@ -44,7 +49,7 @@ concurrency:
 
 jobs:
   stale:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 10
     permissions:
       issues: write
