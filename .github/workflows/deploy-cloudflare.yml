@@ -103,6 +103,8 @@ jobs:
       - uses: $/actions/hardened-checkout
         with:
           persist-credentials: false
+          fetch-depth: ${{ runner.environment == 'self-hosted' && '0' || '1' }}
+          filter: ${{ runner.environment == 'self-hosted' && 'blob:none' || '' }}
           ref: ${{ inputs.ref }}
 
       - name: Validate inputs
@@ -195,8 +197,16 @@ jobs:
           WRANGLER_VERSION: ${{ inputs.wrangler-version }}
         run: |
           set -euo pipefail
-          npm install --global --ignore-scripts "wrangler@$WRANGLER_VERSION"
-          wrangler --version | grep -F "$WRANGLER_VERSION"
+          version_re="(^|[^0-9.])${WRANGLER_VERSION//./[.]}([^0-9.+-]|$)"
+          if command -v wrangler >/dev/null 2>&1 \
+            && wrangler_out="$(wrangler --version 2>/dev/null | tr -d '\r')" \
+            && grep -Eq "$version_re" <<<"$wrangler_out"; then
+            echo "Using preinstalled wrangler $WRANGLER_VERSION"
+          else
+            npm install --global --ignore-scripts "wrangler@$WRANGLER_VERSION"
+            wrangler_out="$(wrangler --version | tr -d '\r')"
+            grep -E "$version_re" <<<"$wrangler_out"
+          fi
 
       - name: Build
         if: ${{ inputs.build-command != '' }}
