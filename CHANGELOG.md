@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `actions/hardened-checkout`: accept optional `filter` input and forward it to `actions/checkout` for partial clones (such as `blob:none`).
+- `deploy-cloudflare.yml`: on self-hosted runners, checkout with `fetch-depth: 0` and `filter: blob:none` to avoid shallow-clone churn while keeping GitHub-hosted checkouts unchanged (`fetch-depth: 1`, empty `filter`); reuse a preinstalled `wrangler` on `PATH` when its version exactly matches `wrangler-version` instead of reinstalling globally.
+
 ## [4.1.6] - 2026-12-31
 
 ### Changed

@@ -13,6 +13,10 @@ inputs:
     description: 'Number of commits to fetch. 0 fetches the full history.'
     required: false
     default: '1'
+  filter:
+    description: 'Partial clone filter passed to actions/checkout (e.g. blob:none).'
+    required: false
+    default: ''
   token:
     description: 'Token used to fetch the repository.'
     required: false
@@ -47,6 +51,7 @@ runs:
         persist-credentials: ${{ inputs.persist-credentials }}
         submodules: ${{ inputs.submodules }}
         fetch-depth: ${{ inputs.fetch-depth }}
+        filter: ${{ inputs.filter }}
         token: ${{ inputs.token }}
         repository: ${{ inputs.repository }}
         ref: ${{ inputs.ref }}
